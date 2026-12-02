@@ -215,10 +215,10 @@ public static partial class Game
             if (ResourceEffectsCurrent(player, state))
             {
                 var uses = state.VaalTailwindUses ??= [];
-                double now = ResourceEffectsTime(player);
+                double resourceNow = ResourceEffectsTime(player);
                 foreach (var (used, until) in uses)
-                    if (until <= now || !player.GemSourceLifetimes.IsCurrent(used)) uses.Remove(used);
-                uses[source] = now + RecentEvents.WindowSeconds;
+                    if (until <= resourceNow || !player.GemSourceLifetimes.IsCurrent(used)) uses.Remove(used);
+                uses[source] = resourceNow + RecentEvents.WindowSeconds;
                 MarkPlayerStats(player, PlayerStatStep.Sources);
             }
         }
