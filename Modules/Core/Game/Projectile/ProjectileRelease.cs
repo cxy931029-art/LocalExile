@@ -611,6 +611,8 @@ public static partial class Game
             criticalMultiplier, gem.Name)
         {
             WeaponAttack = weaponAttack,
+            CloseArrowHitMorePct = hitInputs is { WieldingBow: true, Attack: true, Secondary: false, Projectile: true }
+                ? Get(Stat.UniqueChinSolCloseRangeBowDamagePlusPctFinal) : 0,
             DirectAttackContact = hitInputs is { Attack: true, Secondary: false },
             FreezingBowTrigger = weaponAttack && totem is null && swingHand == AttackHand.Main && attackSource?.Bow == true
                 ? CaptureFreezingBowTrigger(player, skillId, Player(Stat.MainHandTriggerSocketedSpellOnFreezingHit)) : null,
