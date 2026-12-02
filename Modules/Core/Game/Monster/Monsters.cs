@@ -3685,6 +3685,7 @@ public static partial class Game
             VulnerabilityOnBlockLocked(player, m, now, stats);
         }
         SmokeCloudWhenHitLocked(player, now, stats);
+        RandomHexWhenHitLocked(player, m, now, stats);
         BarkskinOnEnemyHitLocked(player, attackHit, spellHit, now, stats);
         GameEvents.RunMonsterHitPlayer(player, id, m, now);
         if (report.Taken is { } hitTaken)

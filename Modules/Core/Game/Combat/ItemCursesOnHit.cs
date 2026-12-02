@@ -43,6 +43,21 @@ public static partial class Game
             ApplyItemCurseLocked(player, attacker, "Vulnerability", level, now, stats);
     }
 
+    static readonly string[] RandomRetaliationHexes =
+        ["TemporalChains", "ElementalWeakness", "Flammability", "Frostbite", "Conductivity", "Enfeeble",
+            "Vulnerability", "Punishment", "Despair"];
+
+    static void RandomHexWhenHitLocked(Player player, SpawnedMonster attacker, double now,
+        IReadOnlyDictionary<uint, int> stats)
+    {
+        int chance = stats.GetValueOrDefault(Stat.RandomCurseWhenHitPctIgnoringCurseLimit);
+        if (chance <= 0 || player.PlayerLife == 0 || attacker is not { Hostile: true, Dead: false, Life: > 0 }) return;
+        var random = AreaRng(player);
+        if (RandomRolls.Chance(chance, 100, random))
+            ApplyItemCurseLocked(player, attacker, RandomRetaliationHexes[random.Next(RandomRetaliationHexes.Length)],
+                1, now, stats, ignoresLimit: true);
+    }
+
     readonly record struct SocketedHitHex(ushort Skill, SupportedGem Gem, int Chance);
 
     static SocketedHitHex[] CaptureSocketedHitHexes(Player player, ActiveSkillSet? active)
