@@ -11,7 +11,8 @@ public static partial class Game
     {
         var settings = MonsterPoisons.Settings.From(rows, hand, get, local, projectileAttack,
             UnappliedAilmentDurationPct(player, StatConditions.PoisonedEnemy, get));
-        double factor = Math.Max(0, 1 + get(Stat.UniqueVolkuursClutchPoisonDurationPlusPctFinal) / 100d);
+        double factor = Math.Max(0, 1 + get(Stat.UniqueVolkuursClutchPoisonDurationPlusPctFinal) / 100d)
+            * Math.Max(0, 1 + get(Stat.ActiveSkillPoisonDurationPlusPctFinal) / 100d);
         bool alwaysPoisons = applyTriggeredSpellPoison && get(Stat.TriggeredSpellsPoisonOnHit) != 0;
         return settings with
         {
