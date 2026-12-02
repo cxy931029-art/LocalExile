@@ -755,6 +755,8 @@ public static partial class Game
             && (Player(Stat.AllDamageFromMaceAndSceptreAlsoChills) != 0 || Skill(Stat.AllDamageFromMaceAndSceptreAlsoChills) != 0);
         int Attacker(uint name)
         {
+            if (name == Stat.LocalHitsAlwaysInflictElementalAilments)
+                return spell ? 0 : Skill(name);
             int value = Player(name) + PanelStats.Of(name, Skill);
             if (name == Stat.AllDamageCanChill && allMaceDamageCanChill) return 1;
             if (name == Stat.ChillMinimumSlowPct)
