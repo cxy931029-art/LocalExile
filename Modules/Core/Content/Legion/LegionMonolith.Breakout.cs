@@ -360,7 +360,7 @@ static partial class LegionMonolith
             // unbroken and remove it. The queued BreakOut then finds the member gone or sends its state 3 itself, so it is not freed twice.
             if (queued) inFlight.Add(m.Id); else left.Add((hold, monster));
         }
-        if (inFlight.Count > 0) MarkBroken(player, e, inFlight);
+        if (inFlight.Count > 0) MarkBroken(player, e, inFlight, spreadRewards: null);
         await Free(module, player, e, left);
     }
 
