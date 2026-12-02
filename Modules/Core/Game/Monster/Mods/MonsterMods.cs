@@ -151,10 +151,10 @@ public static partial class Game
         if (playerMaxLife > 0 && playerLife >= playerMaxLife)
             increasedCriticalAgainstTarget = ActorScale.Saturate((long)increasedCriticalAgainstTarget
                 + e[Stat.CriticalStrikeChanceAgainstEnemiesOnFullLifePlusPct]);
-        int baseCrit = e.CriticalChanceWith(basePermyriad, increasedCriticalAgainstTarget);
-        int chance = ActorScale.Saturate((long)baseCrit + additionalCritical);
-        if (m.CoveredInFrostUntil > now)
-            chance = ActorScale.Saturate(chance * (100L + CoveredInFrostCriticalPct) / 100);
+        long chance = m.CoveredInFrostUntil > now
+            ? (e.UncappedCriticalChanceWith(basePermyriad, increasedCriticalAgainstTarget) + additionalCritical)
+                * (100 + CoveredInFrostCriticalPct) / 100
+            : (long)e.CriticalChanceWith(basePermyriad, increasedCriticalAgainstTarget) + additionalCritical;
         critical = !cannotCrit && !(m.HasCurses && m.Curses.PreventsCritical(now))
             && (forceCritical || chance > 0 && random.Next(10_000) < chance);
         if (damageSuppressed) return DamagePacket.Empty;
