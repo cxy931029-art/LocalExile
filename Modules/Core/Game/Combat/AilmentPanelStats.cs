@@ -140,7 +140,9 @@ public static class AilmentPanelStats
             || context.Skill is not null && SkillPoisonStats.Of(context.Skill, get).AllDamage
             || context.Attack && (context.WeaponStats?.GetValueOrDefault(Stat.LocalAllDamageCanPoison) ?? 0) != 0
             || tinctureWeapon && get(Stat.AllDamageWithTincturedWeaponsCanPoison) != 0
-            ? DamageTypes.ConversionOrder : [DamageType.Physical, DamageType.Chaos], PoisonPercent);
+            ? DamageTypes.ConversionOrder : get(Stat.BaseLightningDamageCanPoison) != 0
+                ? [DamageType.Physical, DamageType.Lightning, DamageType.Chaos]
+                : [DamageType.Physical, DamageType.Chaos], PoisonPercent);
         if (get(Stat.ChaosDamageChanceToPoisonPct) != 0)
             Add("poison", DamageType.Chaos, [DamageType.Chaos], PoisonPercent, chaosOnly: true);
         return rows;

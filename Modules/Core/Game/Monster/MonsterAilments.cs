@@ -1006,8 +1006,17 @@ public static partial class Game
                     CriticalMax = effectivePoison.CriticalMax * critScale,
                 };
         }
+        int lightningPoison = owned
+            ? ActorScale.Saturate((long)Player(Stat.LightningSkillsChanceToPoisonOnHitPct) + Skill(Stat.LightningSkillsChanceToPoisonOnHitPct))
+            : 0;
+        if (lightningPoison != 0)
+        {
+            int effect = sourceEffect >= 0 ? sourceEffect : sourceSkill != 0 ? SupportedSkill(player, sourceSkill).Effect : -1;
+            if (effect < 0 || !SkillsFor(player).HasType(effect, "Lightning")) lightningPoison = 0;
+        }
         if (TryPoisonOnHitLocked(player, m, mitigated, spell, critical, playerStats, skill, effectivePoison, now, random,
-                poisonSkill, out double poisonDps, out double poisonSeconds, playerAilmentOwned, cursedBeforeHit: preCursed))
+                poisonSkill, out double poisonDps, out double poisonSeconds, playerAilmentOwned, cursedBeforeHit: preCursed,
+                lightningSkillChance: lightningPoison))
         {
             player.Area.ActivePoisonMonsters.Add(targetId);
             if (owned) AlchemistGroundOnAilmentLocked(player, m, DamageType.Chaos, now);
