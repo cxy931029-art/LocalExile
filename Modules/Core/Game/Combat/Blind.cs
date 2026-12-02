@@ -75,6 +75,14 @@ public static partial class Game
             return state.PlayerBlind.Read(now, true);
         return selfBlinded && value.Less <= 20 ? (20, double.PositiveInfinity) : value;
     }
+    static int SecondSightCriticalMore(Player player, IReadOnlyDictionary<uint, int> stats, bool melee)
+    {
+        if (!melee) return 0;
+        int more = stats.GetValueOrDefault(Stat.KeystoneBlindMonkMeleeCriticalStrikeChancePlusPctFinal);
+        if (more == 0 && stats.GetValueOrDefault(Stat.KeystoneBlindMonk) != 0) more = 25;
+        return more != 0 && PlayerBlindValue(player, stats).Less > 0 ? more : 0;
+    }
+
     /// <summary>Effective accuracy/evasion penalty (%) and active Blind expiry, or (0, 0) when clear.
     /// An unaffected player keeps the expiry with a zero penalty. A permanent self-Blind has infinite expiry.</summary>
     public static (int Less, double Until) PlayerBlindInfo(Player player)
@@ -459,10 +467,11 @@ public static partial class Game
         if ((hand != AttackHand.Off || OffhandWeaponFor(player) is null) && Get(Stat.DisplayCriticalLinkOverridesMainHandCriticalStrikeChance) != 0)
             return Get(Stat.OverrideMainHandCriticalStrikeChancePctFromCriticalLink);
         int weaponBase = hand == AttackHand.Main ? weapon.Critical : HandWeaponCritical(player, hand, playerStats);
-        if (extraBaseCrit == 0)
-            return AttackBaseCriticalStrike.Chance(!weapon.Unarmed, weaponBase, player.Pools.CriticalStrikeChancePct + extra, Get);
+        bool melee = hand == AttackHand.Off && OffhandWeaponFor(player) is { } off
+            ? off.Melee : weapon.Unarmed || weapon.Melee;
+        int meleeMore = SecondSightCriticalMore(player, playerStats, melee);
         int basis = ActorScale.Saturate((long)AttackBaseCriticalStrike.OfMainHand(!weapon.Unarmed, weaponBase, Get) + extraBaseCrit);
-        return AttackBaseCriticalStrike.ChanceOfBase(basis, player.Pools.CriticalStrikeChancePct + extra, Get);
+        return AttackBaseCriticalStrike.ChanceOfBase(basis, player.Pools.CriticalStrikeChancePct + extra, Get, meleeMore: meleeMore);
     }
 
     // A supported gem's chance against a Blinded target (its attack or spell base, the pooled and own increases).
@@ -470,9 +479,9 @@ public static partial class Game
         SupportedCriticalChanceVsBlinded(player, skillId, release, weaponCritical, 0, extraBaseCrit: 0);
 
     static int? SupportedCriticalChanceVsBlinded(Player player, ushort skillId, bool release,
-        int? weaponCritical, long extraIncrease, int extraBaseCrit = 0) =>
+        int? weaponCritical, long extraIncrease, int extraBaseCrit = 0, bool projectileContact = false) =>
         player.Pools.VsBlindedCriticalPct is not 0 and var extra
-            ? SupportedCriticalChanceFor(player, skillId, release, extra + extraIncrease, weaponCritical, extraBaseCrit) : null;
+            ? SupportedCriticalChanceFor(player, skillId, release, extra + extraIncrease, weaponCritical, extraBaseCrit, projectileContact) : null;
 
     // A passive-granted spell's chances against a target on the player's grounds, from its own chance function.
     public static GroundCritical SpellCriticalChanceVsGround(Player player, Func<long, int> with) =>
@@ -486,8 +495,10 @@ public static partial class Game
         SupportedCriticalChanceVsGround(player, skillId, release, weaponCritical, 0, extraBaseCrit: 0);
 
     static GroundCritical SupportedCriticalChanceVsGround(Player player, ushort skillId, bool release,
-        int? weaponCritical, long extraIncrease, int extraBaseCrit = 0, IReadOnlyDictionary<uint, int>? stats = null) =>
-        GroundCriticalWith(player, extra => SupportedCriticalChanceFor(player, skillId, release, extra + extraIncrease, weaponCritical, extraBaseCrit),
+        int? weaponCritical, long extraIncrease, int extraBaseCrit = 0, IReadOnlyDictionary<uint, int>? stats = null,
+        bool projectileContact = false) =>
+        GroundCriticalWith(player, extra => SupportedCriticalChanceFor(player, skillId, release, extra + extraIncrease,
+            weaponCritical, extraBaseCrit, projectileContact),
             player.Pools.VsBlindedCriticalPct, player.Pools.VsPoisonedCriticalPct, stats);
 
     // damage_taken_+%_from_blinded_enemies (PoB DamageTaken INC, "from Blinded Enemies") for a Blinded monster's hits, where
