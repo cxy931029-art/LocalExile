@@ -25,6 +25,8 @@ public static partial class Game
     sealed class RetaliationState
     {
         public int EnemyHits;
+        public int IntervalMilliseconds;
+        public double NextPeriodicReady;
     }
 
     static readonly RuleTable<Player, RetaliationState> RetaliationStates = new();
@@ -42,6 +44,26 @@ public static partial class Game
         var state = RetaliationStates.GetOrCreateValue(player);
         if (++state.EnemyHits < 6) return;
         state.EnemyHits = 0;
+        OpenRetaliationWindows(player, blocked: true, now);
+    }
+
+    static void TickPeriodicRetaliationLocked(Player player, double now, Func<uint, int> get)
+    {
+        int interval = get(Stat.KeystoneRetaliationHits) != 0 ? 0 : get(Stat.RetaliationSkillsBecomeUsableEveryXMs);
+        if (interval <= 0)
+        {
+            if (RetaliationStates.TryGetValue(player, out var previous)) previous.IntervalMilliseconds = 0;
+            return;
+        }
+        var state = RetaliationStates.GetOrCreateValue(player);
+        double seconds = interval / 1000d;
+        if (state.IntervalMilliseconds != interval)
+        {
+            state.IntervalMilliseconds = interval;
+            state.NextPeriodicReady = now + seconds;
+        }
+        if (now < state.NextPeriodicReady) return;
+        state.NextPeriodicReady += (1 + Math.Floor((now - state.NextPeriodicReady) / seconds)) * seconds;
         OpenRetaliationWindows(player, blocked: true, now);
     }
 
