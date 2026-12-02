@@ -147,14 +147,38 @@ public static class BlightTowers
         return laneFamily != TowerFamily.None && laneFamily == towerFamily;
     }
 
-    /// <summary>Whether a ring anoint lets this tower deal full (100%) damage to matching-theme immune lanes.</summary>
-    public static bool BypassesImmunity(string towerId, IReadOnlyDictionary<uint, int> ringStats) => towerId switch
+    static bool IsImmune(Defence d, int lane, SpawnedMonster monster, TowerFamily family)
     {
-        "FreezingTower" => ringStats.GetValueOrDefault(Stat.BlightFreezeboltTowerFullDamageColdEnemies) > 0,
-        "ShockingTower1" or "ShockingTower2" or "ShockingTower3" => ringStats.GetValueOrDefault(Stat.BlightShocknovaTowerFullDamageLightningEnemies) > 0,
-        "FlamethrowerTower" => ringStats.GetValueOrDefault(Stat.BlightFlamethrowerTowerFullDamageFireEnemies) > 0,
-        _ => false,
+        bool cold = monster.Effects[Stat.IsBlightColdMonster] > 0;
+        bool lightning = monster.Effects[Stat.IsBlightLightningMonster] > 0;
+        bool physical = monster.Effects[Stat.IsBlightPhysicalMonster] > 0;
+        bool fire = monster.Effects[Stat.IsBlightFireMonster] > 0;
+        if (!cold && !lightning && !physical && !fire && monster.Effects[Stat.IsBlightChaosMonster] == 0)
+            return IsImmune(d, lane, family);
+        return family switch
+        {
+            TowerFamily.Cold => cold,
+            TowerFamily.Lightning => lightning,
+            TowerFamily.Physical => physical,
+            TowerFamily.Fire => fire,
+            _ => false,
+        };
+    }
+
+    internal static uint CounterOverrideStat(string towerId) => towerId switch
+    {
+        "FreezingTower" => Stat.BlightFreezeboltTowerFullDamageColdEnemies,
+        "ShockingTower1" or "ShockingTower2" or "ShockingTower3" => Stat.BlightShocknovaTowerFullDamageLightningEnemies,
+        "FlamethrowerTower" => Stat.BlightFlamethrowerTowerFullDamageFireEnemies,
+        _ => 0,
     };
+
+    /// <summary>Whether a ring anoint lets this tower deal full damage to monsters that resist its family.</summary>
+    public static bool BypassesImmunity(string towerId, IReadOnlyDictionary<uint, int> ringStats)
+    {
+        uint key = CounterOverrideStat(towerId);
+        return key != 0 && ringStats.GetValueOrDefault(key) > 0;
+    }
 
     /// <summary>Exact 3.29.3c Empowering Tower damage bonus percent (+50/100/150%, scaled by Empowering ring anoints).</summary>
     public static int EmpoweringDamagePct(int empowerTier, IReadOnlyDictionary<uint, int>? ringStats = null)
@@ -449,14 +473,15 @@ public static class BlightTowers
             var family = FamilyOf(tower.Id);
             double effectiveRadius = EffectiveRadius(tower, empower, ringStats);
             double interval = BaseInterval(tower.Id, empower, ringStats);
-            bool bypasses = BypassesImmunity(tower.Id, ringStats);
+            bool bypasses = (spot.CounterOverride ?? BypassesImmunity(tower.Id, ringStats))
+                || BypassesImmunity(tower.Id, areaStats);
             bool isPureControl = tower.Id is "IcePrisonTower" or "PetrificationTower";
 
             var inRange = new List<(uint Id, int Lane, SpawnedMonster M, (int X, int Y) Pos, double Dist, bool Immune)>();
             foreach (var enemy in living)
             {
                 if (enemy.M.Dead || enemy.M.Life == 0) continue;
-                bool immune = IsImmune(d, enemy.Lane, family);
+                bool immune = IsImmune(d, enemy.Lane, enemy.M, family);
                 if (isPureControl && immune) continue;
                 double dist = Dist(spot.X, spot.Y, enemy.Pos.X, enemy.Pos.Y);
                 if (dist <= effectiveRadius) inRange.Add((enemy.Id, enemy.Lane, enemy.M, enemy.Pos, dist, immune && !bypasses));
@@ -551,7 +576,7 @@ public static class BlightTowers
             {
                 if (target.M.Dead || target.M.Life == 0 || Dist(spot.X, spot.Y, target.Pos.X, target.Pos.Y) > reach
                     || !cascade.Hit.Add(target.Id)) continue;
-                bool immune = IsImmune(d, target.Lane, TowerFamily.Physical);
+                bool immune = IsImmune(d, target.Lane, target.M, TowerFamily.Physical);
                 await HitBlightMonster(player, d, target.Id, target.M, immune ? Math.Max(1, cascade.Damage / 100) : cascade.Damage,
                     DamageType.Physical, now, cascade.Source, onContact: immune ? null : _ =>
                     {
@@ -699,7 +724,7 @@ public static class BlightTowers
                             if (cd <= bestChain)
                             {
                                 bestChain = cd;
-                                bool imm = IsImmune(d, cand.Lane, TowerFamily.Lightning) && !bypasses;
+                                bool imm = IsImmune(d, cand.Lane, cand.M, TowerFamily.Lightning) && !bypasses;
                                 next = (cand.Id, cand.Lane, cand.M, cand.Pos, cd, imm);
                             }
                         }
@@ -728,7 +753,7 @@ public static class BlightTowers
                         if (enemy.M.Dead || enemy.M.Life == 0) continue;
                         if (Dist(center.Pos.X, center.Pos.Y, enemy.Pos.X, enemy.Pos.Y) <= splashRadius)
                         {
-                            bool imm = IsImmune(d, enemy.Lane, TowerFamily.Fire) && !bypasses;
+                            bool imm = IsImmune(d, enemy.Lane, enemy.M, TowerFamily.Fire) && !bypasses;
                             await HitBlightMonster(player, d, enemy.Id, enemy.M, EffectiveHit(damage, imm), DamageType.Fire, now, tower.Name);
                         }
                     }
@@ -762,7 +787,7 @@ public static class BlightTowers
                         if (enemy.M.Dead || enemy.M.Life == 0) continue;
                         if (Dist(impact.Pos.X, impact.Pos.Y, enemy.Pos.X, enemy.Pos.Y) <= radius)
                         {
-                            bool imm = IsImmune(d, enemy.Lane, TowerFamily.Fire) && !bypasses;
+                            bool imm = IsImmune(d, enemy.Lane, enemy.M, TowerFamily.Fire) && !bypasses;
                             if (!imm && alwaysStun && !enemy.M.CannotBeStunned && !enemy.M.Effects.CannotBeStunned)
                                 ApplyTimedControl(d, enemy.Id, enemy.M, StunStatsKey, now + 1.0, ImmobilizedStats);
                             await HitBlightMonster(player, d, enemy.Id, enemy.M, EffectiveHit(damage, imm), DamageType.Fire, now, tower.Name);
@@ -855,7 +880,7 @@ public static class BlightTowers
                     if (active)
                         foreach (var enemy in living)
                             if (!enemy.M.Dead && !enemy.M.Invulnerable && enemy.M.Life > 0
-                                && (patch.AffectsLightning || !IsImmune(d, enemy.Lane, TowerFamily.Lightning))
+                                && (patch.AffectsLightning || !IsImmune(d, enemy.Lane, enemy.M, TowerFamily.Lightning))
                                 && Dist(patch.Position.X, patch.Position.Y, enemy.Pos.X, enemy.Pos.Y) <= ShockGroundRadius
                                 && enemy.M.Ailments.KeepGroundAura(MonsterElementalAilments.Kind.Shock, patch.Id,
                                     patch.Until, now, ZeroStats, key => enemy.M.Effects[key], patch.Id, default))
@@ -1285,7 +1310,7 @@ public static class BlightTowers
 
             // Temporal Tower aura (ineffective against Physical-type lanes or unaffected_by_temporal_tower; capped below 100% so enemies crawl rather than deadlock).
             int wantTemporalSlow = 0;
-            if (temporalTowers.Count > 0 && !IsImmune(d, lane, TowerFamily.Physical) && m.Effects[Stat.UnaffectedByTemporalTower] == 0)
+            if (temporalTowers.Count > 0 && !IsImmune(d, lane, m, TowerFamily.Physical) && m.Effects[Stat.UnaffectedByTemporalTower] == 0)
             {
                 int bestTemporal = -1;
                 foreach (var (s, t) in temporalTowers)

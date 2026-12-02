@@ -15,6 +15,7 @@ public sealed class Spot(uint id, int x, int y)
     public int Raising;
     public bool Upgrade;
     public double NextFire;
+    internal bool? CounterOverride;
     internal SeismicCascade? Seismic;
     /// <summary>Registered GrantedEffects skill ids (0x4100+, disjoint from monster kit 0x4000..0x401f) indexed by Empowering tier 0..3.</summary>
     public ushort[] SkillIds = [];
@@ -154,6 +155,7 @@ public sealed class SavedSpot
     public ushort[] TriggeredSkillIds = [];
     public bool Upgrade;
     public double NextFire;
+    public bool? CounterOverride;
     public List<uint> Minions = [];
 }
 
@@ -557,6 +559,7 @@ public sealed class BlightEncounter
                 var spot = new Spot(p.Id, p.X, p.Y)
                 {
                     Row = p.Row, Raising = p.Raising, Upgrade = p.Upgrade, NextFire = p.NextFire,
+                    CounterOverride = p.CounterOverride,
                     SkillIds = p.SkillIds ?? [], EmptyActionSkillId = p.EmptyActionSkillId, TriggeredSkillIds = p.TriggeredSkillIds ?? [],
                 };
                 if (p.Minions is { Count: > 0 }) spot.Minions.AddRange(p.Minions);
@@ -599,6 +602,7 @@ public sealed class BlightEncounter
                             Id = s.Id, X = s.X, Y = s.Y, Row = s.Row, Raising = s.Raising,
                             SkillIds = [.. s.SkillIds], EmptyActionSkillId = s.EmptyActionSkillId, TriggeredSkillIds = [.. s.TriggeredSkillIds],
                             Upgrade = s.Upgrade, NextFire = s.NextFire, Minions = [.. s.Minions],
+                            CounterOverride = s.CounterOverride,
                         })],
                         LaneNext = new(d.LaneNext), LaneSpawned = new(d.LaneSpawned), LaneEncounterTypes = new(d.LaneEncounterTypes),
                         LaneRewards = new(d.LaneRewards), BossLanes = [.. d.BossLanes], BossOnlyLanes = [.. d.BossOnlyLanes],
@@ -1525,6 +1529,8 @@ public sealed class BlightEncounter
 
         int percent = 100 + stats.GetValueOrDefault(Stat.MapBlightTowerCostPlusPct);
         long cost = (long)wanted.Cost * Math.Max(0, percent) / 100 * (stats.GetValueOrDefault(Stat.MapBlightTowerCostDoubled) > 0 ? 2 : 1);
+        uint counterStat = BlightTowers.CounterOverrideStat(wanted.Id);
+        bool counterOverride = counterStat != 0 && global::Game.CharacterPlayerStats(player).GetValueOrDefault(counterStat) > 0;
         uint oldId;
         SpotView built;
         Spot upgradedSpot;
@@ -1539,6 +1545,7 @@ public sealed class BlightEncounter
             spot.Upgrade = spot.Row > 0;
             spot.Row = (int)row;
             spot.Seismic = null;
+            spot.CounterOverride = counterOverride;
             spot.Raising = spot.Upgrade ? RaiseSteps : 1;
             spot.SkillIds = [];
             spot.EmptyActionSkillId = 0;
