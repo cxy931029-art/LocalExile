@@ -53,6 +53,7 @@ public sealed partial class DeliriumModule
         {
             if (kind == 18)
                 kind = DeliriumMirrorEncounter.MirrorRewardPool[Random.Next(DeliriumMirrorEncounter.MirrorRewardPool.Length)];
+            if (kind == 19) kind = 4; // Pay previously earned Talisman tiles with current jewellery.
             Item? item;
             if (kind is 0 or 9 or 16) item = Currency();
             else if (kind == 14) item = Drops.Scarab(Random, Level)?.Item;
@@ -79,7 +80,6 @@ public sealed partial class DeliriumModule
                 item = type is null ? null : ItemCatalog.Create(type);
                 if (item is not null && type is not null && (ItemDrops.EquipmentClasses.Contains(type.Class) || type.Class.Contains("Jewel", StringComparison.Ordinal)))
                     item = Rolls.Roll(item with { ItemLevel = Level }, Random.Next(100) < 70 ? ItemRarity.Rare : ItemRarity.Magic, Random) with { Identified = false };
-                if (item is not null && kind == 19) item = item with { Corrupted = true };
             }
             return item is null ? null : item with { ItemLevel = Level };
         }
@@ -177,7 +177,6 @@ public sealed partial class DeliriumModule
             && !t.Name.StartsWith("[", StringComparison.Ordinal)
             && (fragmentRows is not { Count: > 0 } || fragmentRows.Contains(t.Row)),
         15 => t.Id.Contains("/CurrencyDelveCrafting", StringComparison.Ordinal),
-        19 => t.Class == "Amulet" && t.Id.Contains("Talisman", StringComparison.Ordinal),
         20 => t.Id.Contains("/CurrencyOfferingToTheGoddess", StringComparison.Ordinal),
         22 => t.Class == "IncubatorStackable" || t.Id.Contains("CurrencyLegion", StringComparison.Ordinal),
         23 => t.Class == "StackableCurrency" && (BasicOilRows.Contains(t.Row)
