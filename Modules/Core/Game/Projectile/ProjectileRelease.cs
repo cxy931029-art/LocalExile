@@ -785,6 +785,11 @@ public static partial class Game
         var use = new ProjectileUse(profile, new(emitter, epoch), new(emitter, epoch), 1, origin, target)
         {
             Payload = shot, ReturnAnchor = new(emitter, epoch), Sequence = sequence, RepeatsLeft = repeatsLeft,
+            TargetPierce = projectileDamage && Get(Stat.AlwaysPierceBurningEnemies) != 0
+                ? key => player.Area.Monsters.TryGetValue(key.Id, out var monster)
+                    && monster is { Hostile: true, Dead: false, Life: > 0 }
+                    && BurningTarget(player, monster, session.Runtime.Now / (double)ProjectileRuntime.QuantaPerSecond)
+                : null,
             IgnoreForceWall = Get(Stat.ProjectilesIgnoreWallOfForce) != 0,
             RadialLaunchOffset = radialRelease && totem is null && from is null ? ahead : 0,
         };
