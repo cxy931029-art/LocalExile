@@ -6687,6 +6687,7 @@ public static partial class Game
             HasCurrentEnergyShield: hadShield ?? player.EnergyShield.Current > 0)
         {
             MaximumEnergyShield = player.EnergyShield.Maximum,
+            MaximumMana = player.Pools.Mana,
         };
         double chance = PlayerHitRecovery.Chance(damage, player.PlayerMaxLife, Get, hit);
         if (skillAvoidance > 0) chance *= (100 - skillAvoidance) / 100d;

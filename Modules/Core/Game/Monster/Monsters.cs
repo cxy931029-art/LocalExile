@@ -3668,7 +3668,11 @@ public static partial class Game
                 OnlyPhysical: onlyPhysical,
                 Blocked: blocked,
                 HasCurrentEnergyShield: hadEnergyShield,
-                AlwaysStun: alwaysStun) { MaximumEnergyShield = player.EnergyShield.Maximum };
+                AlwaysStun: alwaysStun)
+            {
+                MaximumEnergyShield = player.EnergyShield.Maximum,
+                MaximumMana = player.Pools.Mana,
+            };
             recovery = CommitIncomingPlayerHitRecoveryLocked(player, stunDamage, now, id, hitContext, stats);
         }
         else if (WardBreakEffects.StunRecoverySource is var turtle && stats.GetValueOrDefault(turtle) > 0)
