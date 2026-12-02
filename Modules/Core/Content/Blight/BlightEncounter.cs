@@ -15,6 +15,7 @@ public sealed class Spot(uint id, int x, int y)
     public int Raising;
     public bool Upgrade;
     public double NextFire;
+    internal SeismicCascade? Seismic;
     /// <summary>Registered GrantedEffects skill ids (0x4100+, disjoint from monster kit 0x4000..0x401f) indexed by Empowering tier 0..3.</summary>
     public ushort[] SkillIds = [];
     /// <summary>Parent EmptyAction* skill id for combo-cast towers (Fireball 1..3, Freezebolt), played via 0x01cd before 0x01ce triggered child.</summary>
@@ -34,6 +35,12 @@ public readonly record struct SpotView(uint Id, int X, int Y, int Row, int Raisi
 
 /// <summary>One active Meteor Tower burning ground zone created by the Burning Ground ring anoint.</summary>
 public readonly record struct BurningGroundZone(int X, int Y, double Until, int Dps, double NextTick);
+
+internal sealed record SeismicCascade(int Count, double Interval, double Start, double Range, int Damage, double StunSeconds, string Source)
+{
+    public int Fired { get; set; }
+    public HashSet<uint> Hit { get; } = [];
+}
 
 internal sealed record ShockGroundPatch(uint Id, (int X, int Y) Position, double Until, bool AffectsLightning)
 {
@@ -1531,6 +1538,7 @@ public sealed class BlightEncounter
             d.Spots.Remove(oldId);
             spot.Upgrade = spot.Row > 0;
             spot.Row = (int)row;
+            spot.Seismic = null;
             spot.Raising = spot.Upgrade ? RaiseSteps : 1;
             spot.SkillIds = [];
             spot.EmptyActionSkillId = 0;
