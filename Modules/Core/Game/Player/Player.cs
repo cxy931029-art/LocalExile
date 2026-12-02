@@ -316,6 +316,7 @@ public static partial class Game
         RecordHardcoreDeath(player);
         player.InvalidateIncomingHits();
         ClearIncomingHitTriggers(player);
+        CoruscatingRegenerations.Remove(player);
         player.DeathNotificationEpoch = deathEpoch = player.IncomingHitEpoch;
         RecoverAlliesOnPlayerDeath(player);
         player.PlayerDeaths++;
