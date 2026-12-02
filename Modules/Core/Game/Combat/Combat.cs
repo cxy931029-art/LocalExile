@@ -7189,7 +7189,7 @@ public static partial class Game
         // The lethal hit froze this decision before its notifications could yield. Consume only that exact receipt.
         bool destroyCorpse;
         tinctureKill = playerKill && byHit ? TakeTinctureKill(player, m) : null;
-        destroyCorpse = playerKill && byHit && TakeUnhingedHitKillLocked(player, m);
+        destroyCorpse = playerKill && ((byHit && TakeUnhingedHitKillLocked(player, m)) || ExorcisesOnKill(player, m));
         QueueEssenceDeathSpawnLocked(player, id, m);
         if (playerKill) QueueMadnessExplosionLocked(player, id, m);
         if (!destroyCorpse || HardcoreProgressBlocked(player) || m.Variety is null || !m.Hostile)
