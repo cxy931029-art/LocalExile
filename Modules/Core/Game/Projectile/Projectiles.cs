@@ -1147,7 +1147,9 @@ public static partial class Game
                         || pEntity.Use.TargetPierce?.Invoke(contact.Target) == true);
                 bool chainedFrom = !pEntity.Profile.CannotChain && !pEntity.Profile.StopOnEnemy
                     && pEntity.ChainsRemaining > 0 && !piercing;
-                bool nearbyTarget = pEntity.Distance <= TargetStateModifiers.NearbyProjectileCells;
+                var emitter = Actor(pEntity.Use.Emitter, contact.At)?.Position(contact.At) ?? pEntity.Use.Origin;
+                bool nearbyTarget = (Vector(target.Walk.Position(at)) - emitter).Length
+                    <= TargetStateModifiers.NearbyProjectileCells;
                 var tsSnapshot = TargetStateSnapshotLocked(Player, contact.Target.Id, target, at, blinded: targetBlinded, nearby: nearbyTarget);
                 var tsContext = new TargetStateContext(
                     Spell: !tsSource.Attack && !tsSource.Secondary,
