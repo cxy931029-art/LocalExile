@@ -63,6 +63,8 @@ public static partial class Game
         target.Curses.Expire(now);
         // MonsterCurses replaces the composed stats when a curse transfers.
         target.CurseStatsAtDeath = target.Curses.Stats;
+        target.MarkCastersAtDeath ??= target.Curses.All.Values.Where(c => c.Mark && c.Until > now)
+            .Select(c => c.Caster).ToHashSet();
     }
 
     static void CurseCharges(Player player, SpawnedMonster target, bool death, double now, GolemState.Golem? fighter = null)
