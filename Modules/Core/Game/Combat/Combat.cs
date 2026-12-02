@@ -831,6 +831,7 @@ public static partial class Game
                 ownRolled = HitRollModifiers.RestrictCriticalDamage(ownRolled, critical, playerStats, ownPenetration);
                 if (exertedMore != 1) ownRolled = ownRolled.Scale(exertedMore);
                 long weaponMultiplier = (long)AttackCriticalMultiplier(player, playerStats)
+                    + (weapon.OffHand ? OffHandAbyssCriticalMultiplier(playerStats) : 0)
                     + ClawDaggerCriticalBonus(weapon, playerStats, ownPenetration) + criticalRoll.AmbushCritMultiplier;
                 double at = ProjectileWorldTime(player);
                 int sourceCriticalMultiplier = StunnedTargetCriticalMultiplier(m, CriticalMultiplierWithWeapon(
