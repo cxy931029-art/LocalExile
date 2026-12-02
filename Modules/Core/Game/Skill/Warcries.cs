@@ -95,9 +95,12 @@ public static partial class Game
         return values;
     }
 
+    const ushort GuardianWarcrySpeedBuffRow = 528;
+
     sealed record WarcryGrant(GameArea Area, ushort Row, uint Source, double Until, (uint Key, int Value)[] Values, long Strength = 0)
     {
         public double ContinuousSince { get; init; }
+        public bool CountsForEscalation => Row != GuardianWarcrySpeedBuffRow;
     }
     static readonly Store<Player, List<WarcryGrant>> WarcryGrants = new();
     static readonly RuleTable<SpawnedMonster, List<WarcryGrant>> MinionWarcryGrants = new();
@@ -123,7 +126,7 @@ public static partial class Game
         AddWarcryStats(grants, area, now, stats);
         AddEscalation(grants, area, now, stats);
         foreach (var grant in grants)
-            if (grant.Row is VengefulCryBuffRow or EnduringCryBuffRow && grant.Area == area && grant.Until > now)
+            if (grant.Row is VengefulCryBuffRow or EnduringCryBuffRow or GuardianWarcrySpeedBuffRow && grant.Area == area && grant.Until > now)
                 StatsChangeIn(grant.Until - now);
     }
 
@@ -134,7 +137,7 @@ public static partial class Game
         double since = now, until = now;
         foreach (var grant in grants)
         {
-            if (grant.Area != area || grant.Until <= now) continue;
+            if (!grant.CountsForEscalation || grant.Area != area || grant.Until <= now) continue;
             since = Math.Min(since, grant.ContinuousSince);
             until = Math.Max(until, grant.Until);
         }
@@ -177,11 +180,12 @@ public static partial class Game
     {
         double since = now;
         foreach (var grant in grants)
-            if (grant.Area == area && grant.Until > now) since = Math.Min(since, grant.ContinuousSince);
+            if (grant.CountsForEscalation && grant.Area == area && grant.Until > now)
+                since = Math.Min(since, grant.ContinuousSince);
         grants.RemoveAll(g => g.Until <= now || g.Row == gift.Row && g.Source == gift.Source);
         grants.Add(gift with { ContinuousSince = since });
         double seconds = gift.Until - now;
-        if (gift.Row == VengefulCryBuffRow)
+        if (gift.Row is VengefulCryBuffRow or GuardianWarcrySpeedBuffRow)
         {
             area.Buffs.Set(entity, BuffRows.Spec(gift.Row, gift.Source,
                 gift.Values.ToDictionary(v => v.Key, v => v.Value), seconds));
@@ -461,6 +465,8 @@ public static partial class Game
                     UpdateWarcryStats(player);
                 }
             }
+            if (stats.GetValueOrDefault(Stat.GuardianWarcryGrantAttackCastAndMovementSpeedToYouAndNearbyAlliesPlusPct) is > 0 and var speed)
+                GrantGuardianWarcrySpeedLocked(player, at, radius, now, speed);
             bool givesAlliesOnslaught = stats.GetValueOrDefault(Stat.YouAndNearbyAllysGainOnslaughtFor4SecondsOnWarcry) != 0;
             const double nearbyOnslaught = 4;
             double personalOnslaught = Math.Max(givesAlliesOnslaught ? nearbyOnslaught : 0,
@@ -503,6 +509,24 @@ public static partial class Game
         if (current && Get(OpenChestsStat) != 0) await OpenChestsInRadius(player, at, radius);
         if (current && Get(CorpseLootStat) is int lootChance and > 0)
             await DropCorpseLoot(player, at, radius, epoch, lootChance);
+    }
+
+    static void GrantGuardianWarcrySpeedLocked(Player player, (int X, int Y) at, int radius, double now, int speed)
+    {
+        var area = player.Area;
+        var grant = new WarcryGrant(area, GuardianWarcrySpeedBuffRow, player.Id, now + 4,
+            [(Stat.BaseMovementVelocityPlusPct, speed), (Stat.AttackAndCastSpeedPlusPct, speed)]);
+        foreach (var recipient in (player.Instance?.PlayersExcept(player.Id) ?? []).Prepend(player))
+        {
+            if (recipient.Area != area || recipient.Closed || recipient.LeavingArea || recipient.PlayerLife == 0) continue;
+            if (!ReferenceEquals(recipient, player) && Dist(recipient.Walk.Position(now), at) > radius) continue;
+            ReceiveWarcry(area, recipient.Id, WarcryGrants.GetOrCreateValue(recipient), grant, now);
+            UpdateWarcryStats(recipient);
+        }
+        foreach (var (id, minion) in area.MonstersNear(at, radius))
+            if (!minion.Hostile && !minion.Dead && minion.Life > 0 && minion.OwnerId is not null
+                && Dist(minion.Walk.Position(now), at) <= radius)
+                ReceiveWarcry(area, id, MinionWarcryGrants.GetOrCreateValue(minion), grant, now);
     }
 
     // Howl of the Wolf: each corpse within the warcry's radius drops its loot again with that chance. The corpse stays
