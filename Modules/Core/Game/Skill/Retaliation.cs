@@ -25,6 +25,7 @@ public static partial class Game
     sealed class RetaliationState
     {
         public int EnemyHits;
+        public int AcceptedUseModuloFour;
         public int IntervalMilliseconds;
         public double NextPeriodicReady;
         public readonly Dictionary<int, double> Used = [];
@@ -68,15 +69,18 @@ public static partial class Game
         OpenRetaliationWindows(player, blocked: true, now);
     }
 
-    static void RecordRetaliationUseLocked(Player player, int effect, double now)
+    static bool RecordRetaliationUseLocked(Player player, int effect, double now)
     {
         player.RecentEvents.Record(StatConditions.UsedRetaliation, now);
-        RetaliationStates.GetOrCreateValue(player).Used[effect] = now;
+        var state = RetaliationStates.GetOrCreateValue(player);
+        state.Used[effect] = now;
+        state.AcceptedUseModuloFour = (state.AcceptedUseModuloFour + 1) % 4;
         var stats = PlayerStatValues(player);
         if (stats.GetValueOrDefault(Stat.ArmourPlusPctPerRetaliationUsedInPast10Seconds) != 0
             || stats.GetValueOrDefault(Stat.TrackNumberOfRetaliationSkillsUsedInPast10Seconds) != 0)
             MarkPlayerStats(player, PlayerStatStep.Sources);
         OpenOtherRetaliationLocked(player, effect, now, stats);
+        return state.AcceptedUseModuloFour == 0 && stats.GetValueOrDefault(Stat.EveryFourthRetaliationUsedIsACriticalStrike) != 0;
     }
 
     static void OpenOtherRetaliationLocked(Player player, int usedEffect, double now, IReadOnlyDictionary<uint, int> stats)
