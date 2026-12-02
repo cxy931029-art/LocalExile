@@ -158,8 +158,11 @@ public static class ShrineManager
         await SendWorldRecord(player, shrine.ObjectId, InstanceProtocol.EnterWakeZone(shrine.ObjectId), null);
     }
 
-    public static async Task<bool> SpawnLesser(Player player, (int X, int Y) at, double seconds, string type,
-        Action<double>? updateActiveUntil = null)
+    public static Task SpawnLesser(Player player, (int X, int Y) at, double seconds, string type) =>
+        SpawnLesser(player, at, seconds, type, updateActiveUntil: null);
+
+    internal static async Task<bool> SpawnLesser(Player player, (int X, int Y) at, double seconds, string type,
+        Action<double>? updateActiveUntil)
     {
         if (ShrineCatalog.Find(type) is not { Lesser: true } definition || player.Layout.Walkable is not { } walk) return false;
         var state = Of(player);
