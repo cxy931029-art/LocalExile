@@ -248,9 +248,7 @@ public sealed class BlightEncounter
     static readonly JsonSerializerOptions Json = new() { IncludeFields = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
     const double SaveEvery = 5;
 
-    /// <summary>Instances currently affected by Fungal Horizons' Blightreach buff (BuffDefinitions 2512).</summary>
-    static readonly Store<InstanceState, object> BlightreachInstances = new();
-    static readonly object BlightreachMarker = new();
+    const double BlightreachSeconds = 60;
 
     public readonly Store<InstanceState, Run> Runs = new();
 
@@ -1298,19 +1296,10 @@ public sealed class BlightEncounter
         var members = Members(player);
         if (won)
         {
-            await BlightChests.SpawnVictoryChests(player, d, Shared, Members);
-            // Fungal Horizons: grant Blightreach buff (BuffDefinitions 2512) so remaining map drops convert to Blighted maps!
-            if (stats.GetValueOrDefault(Stat.MapBlightTouchedBuffOnBlightEncounterComplete) > 0 && player.Instance is { } inst)
-            {
-                BlightreachInstances.AddOrUpdate(inst, BlightreachMarker);
+            if (stats.GetValueOrDefault(Stat.MapBlightTouchedBuffOnBlightEncounterComplete) > 0)
                 foreach (var member in members)
-                {
-                    ushort buffInst = member.NextBuff++;
-                    if (buffInst == 0) buffInst = member.NextBuff++;
-                    await SendWorldRecord(member, member.Id, InstanceEntities.AddBuff(member.Id, buffInst, BlightTowers.BlightreachBuffRow),
-                        "0x01c1 Fungal Horizons Blightreach buff 2512");
-                }
-            }
+                    member.Area.Buffs.Set(member.Id, BuffRows.Spec(BlightTowers.BlightreachBuffRow, member.Id, null, BlightreachSeconds));
+            await BlightChests.SpawnVictoryChests(player, d, Shared, Members);
             var winFlags = new List<string>
             {
                 BlightTables.QuestFlagIds.Success,
@@ -1393,18 +1382,20 @@ public sealed class BlightEncounter
         var inst = player.Instance;
         if (inst is null) return;
 
-        // 1. Fungal Horizons Blightreach buff: convert dropped regular maps into Blighted Maps for the rest of the area.
-        if (BlightreachInstances.TryGetValue(inst, out _))
+        // Fungal Horizons uses the same timed buff on the looting player that the client displays.
+        if (HasBlightreach(player))
         {
             var stats = AreaStats(player);
             int convPct = stats.GetValueOrDefault(Stat.MapDropChanceToConvertToBlightMapPct);
-            int chance = convPct > 0 ? convPct : 100;
+            int chance = convPct > 0 ? Math.Min(100, convPct) : 50;
             bool blooming = stats.GetValueOrDefault(Stat.MapBlightMapsDropAsUberBlightMaps) > 0;
             bool randomAnoints = stats.GetValueOrDefault(Stat.MapBlightedMapsDropWithRandomAnoints) > 0;
             var modCatalog = ItemsFor(player).Mods;
             roll.Changes.Add((drop, rng) =>
             {
-                if (!CurrencyEffects.IsMap(drop.Item, drop.Type) || rng.Next(100) >= chance) return [drop];
+                if (drop.Type.Class != MapDevice.MapClass || drop.Item.Rarity == ItemRarity.Unique
+                    || drop.Item.Mods.Any(mod => modCatalog.ByHash(mod.Hash)?.Stats.Any(stat => stat.Id == Stat.IsBlightedMap) == true)
+                    || rng.Next(100) >= chance) return [drop];
                 bool uber = blooming && drop.Item.ItemLevel >= 81;
                 return [drop with { Item = BlightChests.MakeBlightedMap(drop.Item, uber, randomAnoints, rng, modCatalog) }];
             });
@@ -1575,9 +1566,6 @@ public sealed class BlightEncounter
         }
     }
 
-    /// <summary>Clears static Blightreach instance state on module unload.</summary>
-    public static void ClearBlightreach() => BlightreachInstances.Clear();
-
-    /// <summary>Whether Fungal Horizons' Blightreach buff is currently active in <paramref name="instance"/>.</summary>
-    public static bool HasBlightreach(InstanceState? instance) => instance is not null && BlightreachInstances.TryGetValue(instance, out _);
+    public static bool HasBlightreach(Player player) =>
+        player.Area.Buffs.Has(player.Id, BlightTowers.BlightreachBuffRow, player.Id);
 }
