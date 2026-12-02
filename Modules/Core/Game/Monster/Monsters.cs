@@ -3511,7 +3511,8 @@ public static partial class Game
         bool isAreaHit = a.AreaRadius > 0 || a.Projectile is { AreaRadius: > 0 } || a.Projectile is { Lobbed: true };
         bool halfAreaDamage = isAreaHit && StatOf(Stat.TakeHalfAreaDamageFromHitPctChance) is int halfAreaChance and > 0
             && GameServer.Core.World.RandomRolls.Chance(halfAreaChance, 100, player.IncomingHitRandom);
-        double reservationFactor = ReservationHitTakenFactor(player, m, now, StatOf) * RavenousTakenFactor(player, m);
+        double reservationFactor = ReservationHitTakenFactor(player, m, now, StatOf) * RavenousTakenFactor(player, m)
+            * FocalPointTakenFactor(player, m, now, StatOf);
         double windDancer = WindDancerHitFactor(player, attackHit, now, stats) * InfusedChannellingHitFactor(player, now);
         double spellTakenFinal = spellHit && StatOf(Stat.RareMonsterModSpellDamageTakenPlusPctFinal) is int spellFinal and not 0
             ? Math.Max(0, 1.0 + spellFinal / 100.0) : 1.0;
