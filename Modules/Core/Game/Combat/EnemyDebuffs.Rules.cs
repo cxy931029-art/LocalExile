@@ -967,7 +967,7 @@ public static partial class Game
         foreach (double until in m.ExposureUntil) Next(until);
         foreach (var stack in m.Withered) Next(stack.Until);
         if (impaleStacks > 0) Next(impaleEarliest);
-        foreach (var curse in m.Curses.All.Values)
+        foreach (var curse in m.Curses.Applications)
         {
             Next(curse.Until);
             Next(curse.AmplifiesAt);

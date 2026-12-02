@@ -45,7 +45,7 @@ public static partial class Game
             foreach (var (id, corpse) in corpses)
             {
                 if (corpse.CorpseConsumed || !ReferenceEquals(area.Monsters.GetValueOrDefault(id), corpse)
-                    || !corpse.Curses.All.Values.Any(c => c.RemainsOnDeath && c.Until > now))
+                    || !corpse.Curses.Applications.Any(c => c.RemainsOnDeath && c.Until > now))
                 {
                     (expired ??= []).Add(id);
                     continue;
