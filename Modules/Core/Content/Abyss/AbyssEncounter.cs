@@ -298,7 +298,7 @@ public sealed partial class AbyssEncounter
         for (int attempt = 0; attempt < wanted * 12 && AllOf(player).Count < wanted; attempt++)
         {
             if (AreaPopulation.EncounterSpot(area, taken, rng) is not { } spot) break;
-            if (MakePlan(layout, spot, rng, Reaches) is { } plan)
+            if (MakePlan(layout, spot, rng, Reaches, stats.GetValueOrDefault(Stat.MapAbyssChanceToBeAmanamuPlusPct)) is { } plan)
             {
                 var state = Begin(player, plan, area.Level, rng);
                 state.Final = false;
@@ -573,15 +573,34 @@ public sealed partial class AbyssEncounter
 
     // ---- the plan ---------------------------------------------------------------------------------------------------------
 
+    static int PickFamily(IReadOnlyList<(string Name, string[] Regular, string Elite)> families, Random rng, int amanamuIncrease)
+    {
+        if (amanamuIncrease == 0) return rng.Next(families.Count);
+        long Weight(string name) => name == "Lightless" ? Math.Max(0, 100L + amanamuIncrease) : 100;
+        long total = families.Sum(family => Weight(family.Name));
+        if (total == 0) return rng.Next(families.Count);
+        long pick = rng.NextInt64(total);
+        for (int i = 0; i < families.Count - 1; i++)
+        {
+            pick -= Weight(families[i].Name);
+            if (pick < 0) return i;
+        }
+        return families.Count - 1;
+    }
+
     /// <summary>The plan around <paramref name="spot"/>: of the lattice points within <see cref="AbyssTables.SiteRadius"/>
     /// steps of it, the one whose arms are the most and the longest (the nearest of equals), its pit shape, the family, the
     /// 25 arm monsters spread over the closing pieces, the wave and the chest. A point must pass <paramref name="reaches"/> (the arrival walks to it). Null when no
     /// point places an arm.</summary>
-    public static Plan? MakePlan(AreaLayout layout, (int X, int Y) spot, Random rng, Func<(int X, int Y), bool>? reaches = null)
+    public static Plan? MakePlan(AreaLayout layout, (int X, int Y) spot, Random rng, Func<(int X, int Y), bool>? reaches = null) =>
+        MakePlan(layout, spot, rng, reaches, amanamuIncrease: 0);
+
+    static Plan? MakePlan(AreaLayout layout, (int X, int Y) spot, Random rng, Func<(int X, int Y), bool>? reaches,
+        int amanamuIncrease)
     {
         var families = AbyssTables.Families;
         if (families.Count == 0) return null;
-        var family = families[rng.Next(families.Count)];
+        var family = families[PickFamily(families, rng, amanamuIncrease)];
         int seed = rng.Next();
         (int X, int Y)? bestPit = null;
         List<Arm>? bestArms = null;
