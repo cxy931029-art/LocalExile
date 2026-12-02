@@ -660,14 +660,14 @@ public static class CurrencyEffects
     /// Chromatic Orb (3.29): one socket is forced non-white, the rest roll normally (white, or a colour at the item's
     /// chance, which the item's quality raises). Gems and links stay.
     /// </summary>
-    public static Item? Chromatic(Item item, (int Str, int Dex, int Int) requirements, Random random)
+    public static Item? Chromatic(Item item, (int Str, int Dex, int Int) requirements, Random random, bool noWhite = false)
     {
         var ordinary = Enumerable.Range(0, item.Sockets.Count).Where(i => item.Sockets[i].Colour != SocketColour.Abyss).ToArray();
         if (ordinary.Length == 0) return null;
         int forced = ordinary[random.Next(ordinary.Length)];
         var sockets = item.Sockets.Select((socket, i) => socket.Colour == SocketColour.Abyss ? socket : socket with
         {
-            Colour = i == forced ? SocketColours.Colour(requirements, random)
+            Colour = noWhite || i == forced ? SocketColours.Colour(requirements, random)
                 : SocketColours.Roll(requirements, item.ItemLevel, item.Quality, random, chromatic: true),
         }).ToArray();
         return item with { Sockets = sockets };
