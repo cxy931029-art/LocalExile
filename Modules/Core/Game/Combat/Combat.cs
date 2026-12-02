@@ -328,7 +328,8 @@ public static partial class Game
                 + (weapons.Staff ? Sum(Stat.GlobalCriticalStrikeChancePlusPctWhileHoldingStaff) : 0)
                 + (weapons.Bow ? Sum(Stat.GlobalCriticalStrikeChancePlusPctWhileHoldingBow) : 0)
                 + (weapons.Shield ? Sum(Stat.CriticalStrikeChanceWhileWieldingShieldPlusPct) : 0)
-            : AttackBaseCriticalStrike.IncreasedSum(weapons, Sum);
+            : AttackBaseCriticalStrike.IncreasedSum(weapons, Sum)
+                + (melee && weapons.Unarmed ? AttackBaseCriticalStrike.UnarmedClawIncrease(Sum) : 0);
         return TargetStateModifiers.CriticalChance(chance, baseInc, in effects,
             CriticalProhibitedBy(playerStats, !spell, skillStats));
     }
