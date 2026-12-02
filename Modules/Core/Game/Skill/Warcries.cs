@@ -467,6 +467,13 @@ public static partial class Game
             }
             if (stats.GetValueOrDefault(Stat.GuardianWarcryGrantAttackCastAndMovementSpeedToYouAndNearbyAlliesPlusPct) is > 0 and var speed)
                 GrantGuardianWarcrySpeedLocked(player, at, radius, now, speed);
+            if (stats.GetValueOrDefault(Stat.WarcriesKnockBackEnemies) != 0)
+            {
+                var random = AreaRng(player);
+                foreach (var (_, enemy) in player.Area.MonstersNear(at, radius).ToArray())
+                    if (!enemy.Invulnerable && !enemy.WorldHidden && Dist(enemy.Walk.Position(now), at) <= radius)
+                        KnockbackOnHitLocked(player, enemy, stats, null, now, random, origin: at, guaranteed: true, nativeHit: false);
+            }
             bool givesAlliesOnslaught = stats.GetValueOrDefault(Stat.YouAndNearbyAllysGainOnslaughtFor4SecondsOnWarcry) != 0;
             const double nearbyOnslaught = 4;
             double personalOnslaught = Math.Max(givesAlliesOnslaught ? nearbyOnslaught : 0,
