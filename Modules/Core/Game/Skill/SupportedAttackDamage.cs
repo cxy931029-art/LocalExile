@@ -40,6 +40,7 @@ public static class SupportedAttackDamage
         Stat.LocalAttacksWithThisWeaponElementalDamagePlusPct, Stat.LocalHitsIgnoreEnemyMonsterPhysicalDamageReductionPctChance,
         Stat.MinimumAddedChaosDamageVsEnemiesWith5PlusPoisons, Stat.MaximumAddedChaosDamageVsEnemiesWith5PlusPoisons,
         Stat.GhostCutlassMeleeDamagePlusPctFinalWhileBurning,
+        Stat.MinimumPhysicalDamageToReflectToSelfOnAttack,
         Stat.MinimumAddedFireDamageToHitsVsBlindedEnemies, Stat.MaximumAddedFireDamageToHitsVsBlindedEnemies,
     ];
 

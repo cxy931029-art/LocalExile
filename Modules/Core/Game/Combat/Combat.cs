@@ -985,7 +985,8 @@ public static partial class Game
                     if (life == 0) RecordTinctureKill(m, TinctureKillBonusFor(player, playerStats, hand));
                     if (player.TinctureEffects.AnyEffective) TinctureOnWeaponHitLocked(player, playerStats, m, lifeBefore, at, AreaRng(player));
                 }
-                if (m.Hostile && !m.Invulnerable) ReflectAttackSelfHitLocked(player, playerStats, at, ownPenetration, critical);
+                if (m.Hostile && !m.Invulnerable)
+                    ReflectAttackSelfHitLocked(player, playerStats, at, ownPenetration, critical, WeaponReflectedPhysical(weapon.LocalSources));
             }
             ChargesOnHit(player, m, critical, spell: false, primary: !primaryCharged);
             primaryCharged = true;
@@ -6042,7 +6043,8 @@ public static partial class Game
                         }
                         ApplyMonsterReflectToPlayerLocked(player, id, m, taken, directDamage, critical, at, playerStats, skillStats);
                         if (isAttackSkill && m.Hostile && !m.Invulnerable)
-                            ReflectAttackSelfHitLocked(player, playerStats, at, skillStats, critical);
+                            ReflectAttackSelfHitLocked(player, playerStats, at, skillStats, critical,
+                                (long)WeaponReflectedPhysical(weaponLocal) + WeaponReflectedPhysical(offHandLocal));
                     }
                 }
                 if (applied is not { } hit) continue;
