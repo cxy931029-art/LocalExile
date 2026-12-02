@@ -148,6 +148,9 @@ public static partial class Game
         var e = m.Effects;
         // additionalCritical: the target's Brittle (PlayerBrittleCriticalChance), in hundredths as the mods' chance.
         int basePermyriad = baseCritPermyriad >= 0 ? baseCritPermyriad : MonsterBaseCritChancePermyriad;
+        if (playerMaxLife > 0 && playerLife >= playerMaxLife)
+            increasedCriticalAgainstTarget = ActorScale.Saturate((long)increasedCriticalAgainstTarget
+                + e[Stat.CriticalStrikeChanceAgainstEnemiesOnFullLifePlusPct]);
         int baseCrit = e.CriticalChanceWith(basePermyriad, increasedCriticalAgainstTarget);
         int chance = ActorScale.Saturate((long)baseCrit + additionalCritical);
         if (m.CoveredInFrostUntil > now)
