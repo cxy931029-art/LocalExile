@@ -634,18 +634,16 @@ public static partial class Game
         if (player.PlayerLife == 0 || PlayerCurseImmunityAt(player, now, stats.GetValueOrDefault)
             || player.FlaskGrounds.CurseImmune || WitchbaneImmunityActive(player, now)) return 0;
 
-        int count = 0;
-        var active = DebuffsOf.TryGetValue(player, out var set) && ReferenceEquals(set.Area, player.Layout)
-            ? set.ActiveCurses : null;
-        if (active is not null)
-            foreach (var curse in active.Values)
-                if (curse.Until > now) count++;
+        HashSet<ushort>? rows = null;
+        if (DebuffsOf.TryGetValue(player, out var set) && ReferenceEquals(set.Area, player.Layout))
+            foreach (var debuff in set.Active)
+                if (debuff.Until > now && IsPlayerCurseRow(debuff.Row))
+                    (rows ??= []).Add(debuff.Row);
         // Map hexes and gear-applied Vulnerability can have a flag without a timed debuff.
         foreach (var (_, _, flag, row) in MapHexes)
-            if (stats.GetValueOrDefault(flag) != 0
-                && (active is null || !active.TryGetValue(row, out var timed) || timed.Until <= now))
-                count++;
-        return count;
+            if (stats.GetValueOrDefault(flag) != 0)
+                (rows ??= []).Add(row);
+        return rows?.Count ?? 0;
     }
 
     static PlayerDebuff? StrongestPlayerCurse(PlayerDebuffSet set, ushort row, double now)
