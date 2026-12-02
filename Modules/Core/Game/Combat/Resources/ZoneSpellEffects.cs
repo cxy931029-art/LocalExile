@@ -273,7 +273,7 @@ public static partial class Game
             var applied = monster.Ailments.ApplyAuraEffect(MonsterElementalAilments.Kind.Chill, zone.ChillSource,
                 Math.Min(.3, zone.Until - now), now, key => PanelStats.Of(key, zone.ColdStats.GetValueOrDefault),
                 key => monster.Effects[key], stated: null, coldTakenFromChill: ChillingAreaIncreasesColdTaken(zone.ColdStats),
-                owner: zone.Owner.Id);
+                owner: zone.Owner.Id, countsAsInflicted: true);
             if (applied is not null)
             {
                 zone.Chilled.Add(monster);

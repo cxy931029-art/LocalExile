@@ -130,7 +130,8 @@ public static partial class Game
     }
 
     static bool AilmentInflictedBy(SpawnedMonster monster, uint source, AilmentType type, double now) =>
-        monster.SourceMarked(source, InflictedKeys[(int)type], now) && AilmentOn(monster, type, now);
+        (monster.SourceMarked(source, InflictedKeys[(int)type], now) && AilmentOn(monster, type, now))
+        || (type == AilmentType.Chill && monster.Ailments.HasInflictedAura(MonsterElementalAilments.Kind.Chill, source, now));
 
     /// <summary>Records that this player (their hit, or their own totem's, trap's or mine's) inflicted an ailment of
     /// <paramref name="type"/> on a monster lasting until <paramref name="until"/>. A minion's ailments are not its
