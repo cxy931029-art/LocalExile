@@ -869,7 +869,10 @@ public static partial class Game
                     && m.Poisons.Stacks(now) > 0;
             if (m.Rarity != MonsterRarity.Unique && (m.Ailments.Magnitude(Kind.Freeze, now) > 0 || shatterByState))
             {
+                bool firstShatter = !m.Ailments.Shattered;
                 m.Ailments.Shatter();
+                if (firstShatter && (ownHit ?? playerHit))
+                    CollectVaalSoulOnShatterLocked(player, targetId, m, now, playerStats, random);
                 m.RuleAilments.Clear();
                 player.RecentEvents.Record(StatConditions.ShatteredEnemy, now);
             }
