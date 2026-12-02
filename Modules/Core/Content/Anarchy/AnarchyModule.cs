@@ -175,10 +175,10 @@ public sealed class AnarchyModule : IModule
         used.Add(exile.Id);
         giant = (giant || rng.Next(100) < S(Stat.MapRogueExileGigantifyChancePct)) && RogueExiles.Current.Giant(exile) is not null;
         if (giant) exile = RogueExiles.Current.Giant(exile)!;
-        bool special = rng.Next(100) < S(Stat.MapWildRogueExilesHaveSpecialRewardChancePct);
-        // Their more life: the level's (RogueExileLifeScalingPerLevel), times Rogue Trader's on the special ones.
+        int rewardRoll = rng.Next(100);
+        bool special = kind == "wild" && rewardRoll < S(Stat.MapWildRogueExilesHaveSpecialRewardChancePct);
         double more = (1 + RogueExiles.Current.LifeMore(level) / 100.0)
-            * (special ? 1 + S(Stat.RogueTraderMapRogueExileMaximumLifePlusPctFinal) / 100.0 : 1);
+            * Math.Max(0, 1 + S(Stat.RogueTraderMapRogueExileMaximumLifePlusPctFinal) / 100.0);
         Dictionary<uint, int> effects = [];
         void Add(uint name, int value) { if (value != 0) effects[name] = effects.GetValueOrDefault(name) + value; }
         Add(MonsterModCatalog.EncounterLifeStat, (int)Math.Round((more - 1) * 100));
