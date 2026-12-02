@@ -3563,6 +3563,8 @@ public static partial class Game
         ConsumeGhostShroudOnHitLocked(player, now, stats);
         // Retail PoE: having > 0 Energy Shield at the time of the hit grants 50% chance to avoid stun,
         // even if the hit depletes Energy Shield to 0.
+        bool blocksBlindedEnemyAilments = !blocked && BlindedEnemyModifier(player, m, now,
+            Stat.EnemiesBlindedByYouCannotInflictDamagingAilments, reduction: false) != 0;
         bool hadEnergyShield = player.EnergyShield.Current > 0;
         long lifeBefore = player.PlayerLife;
         int lifeDamage = DamagePlayerHitFrom(player, physicalDamage, Math.Max(0, damage - physicalDamage - chaosDamage), chaosDamage,
@@ -3587,6 +3589,7 @@ public static partial class Game
         }
         TrimLeechLocked(player);
         var incomingAilments = MergeMonsterModAilments(a.Ailments, m.Effects);
+        if (blocksBlindedEnemyAilments) incomingAilments = incomingAilments with { NeverIgnite = true };
         double dotAuraFactor = EnemyAuraDotDamageFactorLocked(player, m, here, now);
         var dotBaseHit = dotAuraFactor < 1 ? baseHit.Scale(dotAuraFactor) : baseHit;
         if (!BlockedByCursedEnemyAilmentImmunity(m, stats, now))
@@ -3598,9 +3601,10 @@ public static partial class Game
             AlternateAilmentsOnPlayerLocked(player, m, takenForAilments,
                 blocked, now, stats, incomingAilments, critical: monsterCritical);
         }
-        ApplyMonsterDamagingAilmentsLocked(player, id, m, dotBaseHit, blocked, now, attack: attackHit, prepared: stats,
-            skillPoisonChance: a.PoisonChance, skillPoisonSeconds: a.PoisonSeconds, critical: monsterCritical,
-            skillAlwaysBleeds: a.AlwaysBleedsOnHit);
+        if (!blocksBlindedEnemyAilments)
+            ApplyMonsterDamagingAilmentsLocked(player, id, m, dotBaseHit, blocked, now, attack: attackHit, prepared: stats,
+                skillPoisonChance: a.PoisonChance, skillPoisonSeconds: a.PoisonSeconds, critical: monsterCritical,
+                skillAlwaysBleeds: a.AlwaysBleedsOnHit);
         if (!damageSuppressed)
         {
             ApplyMonsterDecayLocked(player, id, m, blocked, now, stats);
