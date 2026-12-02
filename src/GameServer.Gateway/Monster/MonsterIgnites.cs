@@ -39,7 +39,8 @@ public sealed class MonsterIgnites
         public bool CanIgnite(DamagePacket hit)
         {
             if (!AllDamage)
-                return (!FireCannotIgnite && hit[DamageType.Fire].Max > 0) || (ColdCanIgnite && hit[DamageType.Cold].Max > 0);
+                return (!FireCannotIgnite && hit[DamageType.Fire].Max > 0) || (ColdCanIgnite && hit[DamageType.Cold].Max > 0)
+                    || (PhysicalCanIgnite && hit[DamageType.Physical].Max > 0);
             foreach (var type in DamageTypes.ConversionOrder)
                 if ((type != DamageType.Fire || !FireCannotIgnite) && hit[type].Max > 0) return true;
             return false;
@@ -47,6 +48,7 @@ public sealed class MonsterIgnites
 
         public bool FireCannotIgnite { get; init; }
         public bool ColdCanIgnite { get; init; }
+        public bool PhysicalCanIgnite { get; init; }
         public bool PreventsWitherExpiry { get; init; }
         public bool CriticalNeedsIgniteChance { get; init; }
         public DamageRanges? ChilledTarget { get; init; }
@@ -98,6 +100,7 @@ public sealed class MonsterIgnites
             {
                 FireCannotIgnite = get(Stat.UniqueFireDamageShocks) != 0,
                 ColdCanIgnite = get(Stat.UniqueColdDamageIgnites) != 0,
+                PhysicalCanIgnite = get(Stat.BasePhysicalDamageCanIgnite) != 0,
                 CriticalNeedsIgniteChance = get(Stat.CriticalStrikesDoNotAlwaysIgnite) != 0,
             };
         }
@@ -124,7 +127,7 @@ public sealed class MonsterIgnites
     // spreading ignite puts on this one, set again every AI tick (<see cref="Proliferated"/>).
     readonly record struct Ignite(double From, double Until, double DamagePerSecond, bool Aggravated = false, int Spread = 0,
         bool Proliferated = false, int DamageTakenPct = 0, ulong? Source = null, int ConcurrentLimit = 1, long Id = 0,
-        KillLootSupport Loot = default, Player? SpreadOwner = null);
+        KillLootSupport Loot = default, Player? SpreadOwner = null, bool Malediction = false);
     public readonly record struct SpreadingIgnite(double DamagePerSecond, double Until, int Radius, KillLootSupport Loot,
         int DamageTakenPct, Player? Owner);
     readonly List<Ignite> active = [];
@@ -244,6 +247,18 @@ public sealed class MonsterIgnites
             active[i] = active[i] with { Until = RecipientEffectTime.RetimedDeadline(active[i].Until, now, expiryRate, rate) };
         expiryRate = rate;
     }
+    public void SetLastMalediction()
+    {
+        if (active.Count > 0) active[^1] = active[^1] with { Malediction = true };
+    }
+
+    public bool Maledicted(double now)
+    {
+        foreach (var ignite in active)
+            if (ignite.Malediction && ignite.From <= now && now < ignite.Until) return true;
+        return false;
+    }
+
     public double RemainingBase(double now) => Math.Max(0, Until - now) * expiryRate;
 
     /// <summary>Discards uncommitted damage without removing or extending the timed instances.</summary>

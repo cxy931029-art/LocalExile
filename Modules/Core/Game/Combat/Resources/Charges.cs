@@ -26,6 +26,7 @@ public static partial class Game
         }, at), () => ResourceEffectsTime(player), (from, until) => player.Walk.MovingSeconds(from, until))
         {
             DegenerationDamageTime = () => GuardDamageOverTime(player, DamageType.Fire),
+            ShareCharge = (type, at) => ShareConduitChargeLocked(player, type, at),
             OnslaughtFromFrenzy = (at, seconds) =>
             {
                 if (player.PlayerLife == 0 || !KillOnslaughtOf(player).Gain(at, seconds)) return;
@@ -33,6 +34,19 @@ public static partial class Game
                 PresentStats(player);
             }
         });
+
+    const int ConduitRadius = 120;
+
+    static void ShareConduitChargeLocked(Player player, ChargeType type, double now)
+    {
+        if (player.Closed || player.LeavingArea || player.PlayerLife == 0 || HumanPartyMembers(player) is not { } party) return;
+        var at = player.Walk.Position(now);
+        foreach (var member in party)
+            if (!ReferenceEquals(member, player) && ReferenceEquals(member.Instance, player.Instance)
+                && !member.Closed && !member.LeavingArea && member.Connection.PlayerSent && member.PlayerLife > 0
+                && Dist(at, member.Walk.Position(AreaTime(member))) <= ConduitRadius)
+                ChargesOf(member).Enqueue(new ChargeEvent.Grant(type, 1, "Conduit") { Shared = true });
+    }
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SkillCatalog, System.Collections.Concurrent.ConcurrentDictionary<(int Effect, int Level, int Quality), Func<uint, int>>> ChargeHitSkillStats = new();
 
@@ -310,8 +324,15 @@ public static partial class Game
         stats ??= CharacterPlayerStats(player);
         int Get(uint key) => stats.GetValueOrDefault(key);
         var reduction = ChargeEffects.Reduction(Get);
+        int elemental = reduction.Elemental;
+        if (Get(Stat.AdditionalElementalDamageReductionAsHalfOfChaosResistance) != 0)
+        {
+            int chaos = DamageModel.Capped(Resistance(player, DamageType.Chaos), MaxResistance(player, DamageType.Chaos));
+            elemental = (int)Math.Clamp((long)Get(Stat.AdditionalElementalDamageReductionPct) + chaos / 2,
+                0, DamageModel.DamageReductionCap);
+        }
         if (Get(Stat.NoPhysicalDamageReduction) != 0)
-            return (0, reduction.Elemental);
+            return (0, elemental);
         int perMinion = Get(Stat.AdditionalPhysicalDamageReductionPctPerMinionUpTo10Pct);
         long minionReduction = perMinion <= 0 ? 0 : Math.Min(10,
             (long)perMinion * player.Minions.All.Count(minion => !minion.Monster.Dead && minion.Monster.Life > 0
@@ -330,7 +351,7 @@ public static partial class Game
         int leechReduction = Get(Stat.KeystoneStrengthOfBlood) != 0
             ? LeechOf(player).StrengthOfBloodReduction(ProjectileWorldTime(player)) : 0;
         return (ActorScale.Saturate((long)reduction.Physical + Get(SiphoningHitReduction)
-            + minionReduction + pantheonPhysical + leechReduction), reduction.Elemental);
+            + minionReduction + pantheonPhysical + leechReduction), elemental);
     }
 
     // A hit's damage taken after the player's mitigation (the dev /hit commands, MonsterSwing's rules): physical through

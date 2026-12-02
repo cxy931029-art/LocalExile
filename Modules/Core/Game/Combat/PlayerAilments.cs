@@ -64,7 +64,14 @@ public static partial class Game
         PlayerElementalAilments.HitSettings settings, uint? source = null)
     {
         int Get(uint key) => stats.GetValueOrDefault(key);
-        if (Get(Stat.AllDamageTakenCanIgnite) != 0) settings = settings with { AllDamageCanIgnite = true };
+        int extraChance = Get(Stat.ChanceToBeFrozenShockedIgnitedPct);
+        settings = settings with
+        {
+            IgniteChance = ActorScale.Saturate((long)settings.IgniteChance + extraChance + Get(Stat.ChanceToBeIgnitedPct)),
+            FreezeChance = ActorScale.Saturate((long)settings.FreezeChance + extraChance + Get(Stat.ChanceToBeFrozenPct)),
+            ShockChance = ActorScale.Saturate((long)settings.ShockChance + extraChance + Get(Stat.ChanceToBeShockedPct)),
+            AllDamageCanIgnite = settings.AllDamageCanIgnite || Get(Stat.AllDamageTakenCanIgnite) != 0,
+        };
         // Changing Seasons lets any hit chill (all_damage_taken_can_chill), so a physical one is not skipped, and so does
         // physical damage taken as an element (PlayerDamageTaken.Shift).
         if (blocked || player.Immune || player.Closed || player.LeavingArea || player.PlayerLife == 0 || InGracePeriod(player)
@@ -92,7 +99,7 @@ public static partial class Game
         long freezeBefore = reflectChance > 0 ? player.ElementalAilments.AddedCount(PlayerElementalAilments.Kind.Freeze) : 0;
         long shockBefore = reflectChance > 0 ? player.ElementalAilments.AddedCount(PlayerElementalAilments.Kind.Shock) : 0;
         ApplyPlayerAilmentsLocked(player, now, ailments =>
-            ailments.Apply(ailmentBase, taken, critical, player.PlayerMaxLife, now, defences, player.IncomingHitRandom, settings, source,
+            ailments.Apply(ailmentBase, taken, critical, player.Pools.LifeBasedHitThreshold, now, defences, player.IncomingHitRandom, settings, source,
                 durationFactor));
         if (reflectChance > 0 && source is uint reflectSourceId
             && player.Area.Monsters.TryGetValue(reflectSourceId, out var reflectTarget)
