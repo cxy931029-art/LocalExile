@@ -654,6 +654,7 @@ public static partial class Game
             if (projectileSkill) types.Add(2);
             var supportStats = golem.Own.Select(p => (Id: p.Key, p.Value))
                 .Where(p => multistrike || p.Id != Stat.SupportMultipleAttackDamagePlusPctFinal).ToArray();
+            bool onlyCold = GolemStat(playerStats, Stat.MinionDealNoNonColdDamage) != 0;
             bool zombieSlam = golem.Definition.Kind == "Zombie" && IsMonsterSlamEffect(effect);
             int zombieSlamIncrease = zombieSlam ? GolemStat(playerStats, Stat.ZombieSlamDamagePlusPct) : 0;
             (DamagePacket Hit, DamagePacket Ignited) ResolveDamage(DamagePacket source, int againstIgnited)
@@ -662,7 +663,7 @@ public static partial class Game
                 var versusIgnited = DamagePacket.Empty;
                 foreach (var path in conversion.Trace(source))
                 {
-                    if (effect == ElementalHitCloneShot && path.Type != prismatic) continue;
+                    if (effect == ElementalHitCloneShot && path.Type != prismatic || onlyCold && path.Type != DamageType.Cold) continue;
                     if (DamageStats.Prohibited(path.Type, DamageStat, attack: !spell)
                         || GemSupportDamage.Prohibited(path.Type, supportStats)) continue;
                     double increase = (double)mods[Stat.DamagePlusPct] + animatedWeaponDamage + zombieSlamIncrease
