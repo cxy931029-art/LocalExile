@@ -95,7 +95,13 @@ public static class SupportedAttackDamage
     // Fan of Blades' damage is "with" the attacking weapon, unlike its either-hand "while wielding" count.
     // Keep this in the existing projectile-hit increase bucket, so it cannot increase melee hits or ailments.
     // "Increased Projectile Attack Damage" is the same bucket for every attack.
-    public static Func<uint, int> HitModifiers(SkillCatalog.Unarmed weapon, Func<uint, int> get, int? accuracy = null)
+    public static Func<uint, int> HitModifiers(SkillCatalog.Unarmed weapon, Func<uint, int> get) =>
+        HitModifiers(weapon, get, accuracy: null);
+
+    public static Func<uint, int> HitModifiers(SkillCatalog.Unarmed weapon, Func<uint, int> get, int accuracy) =>
+        HitModifiers(weapon, get, (int?)accuracy);
+
+    internal static Func<uint, int> HitModifiers(SkillCatalog.Unarmed weapon, Func<uint, int> get, int? accuracy)
     {
         int rating = accuracy.GetValueOrDefault();
         long increased = (long)get(Stat.ProjectileAttackDamagePlusPct)
