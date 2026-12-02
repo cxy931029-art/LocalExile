@@ -968,7 +968,7 @@ public static partial class Game
         if (effectivePoison.Seconds > 0 && (effectivePoison.Max > 0 || effectivePoison.CriticalMax > 0))
         {
             double poisonScale = 1;
-            if (poisonStacksBefore == 0
+            if (!effectivePoison.FreshTargetIncreaseApplied && poisonStacksBefore == 0
                 && (long)Player(Stat.PoisonOnNonPoisonedEnemiesDamagePlusPct) + Skill(Stat.PoisonOnNonPoisonedEnemiesDamagePlusPct) is long freshPct and not 0)
             {
                 long baseIncreased = 100L + Player(Stat.DamagePlusPct) + Skill(Stat.DamagePlusPct)
