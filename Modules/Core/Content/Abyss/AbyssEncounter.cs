@@ -1021,7 +1021,7 @@ public sealed partial class AbyssEncounter
     {
         if (!GameEvents.AllowsLoot(player)) return;
         int want = Math.Max(1, (int)Math.Round((100 + AbyssTables.ChestQuantityPct) / 100.0));
-        var drops = DropsFor(player).Container(state.Level, want, AbyssTables.ChestRarityPct, state.Random, t => JewelleryClasses.Contains(t.Class));
+        var drops = TroveDrops(player, state, want);
         var layout = player.Layout;
         for (int i = 0; i < drops.Count; i++)
         {
@@ -1035,6 +1035,28 @@ public sealed partial class AbyssEncounter
     }
 
     static readonly HashSet<string> JewelleryClasses = ["Ring", "Amulet", "Belt", "Jewel", "AbyssJewel"];
+    static readonly string[] AbyssEyeBases =
+    [
+        "Metadata/Items/Jewels/JewelAbyssMelee",
+        "Metadata/Items/Jewels/JewelAbyssRanged",
+        "Metadata/Items/Jewels/JewelAbyssCaster",
+        "Metadata/Items/Jewels/JewelAbyssSummoner",
+    ];
+
+    static List<ItemDrops.Drop> TroveDrops(Player player, State state, int count)
+    {
+        var dropsFor = DropsFor(player);
+        var eyes = AbyssEyeBases.Select(ItemsFor(player).Find).OfType<ItemCatalog.BaseType>()
+            .Where(type => type.Supported && type.DropLevel <= state.Level).ToArray();
+        var drops = new List<ItemDrops.Drop>();
+        // The Trove capture includes Abyss Jewels. Its exact slot odds are unavailable.
+        if (eyes.Length > 0 && dropsFor.ContainerBase(eyes[state.Random.Next(eyes.Length)], state.Level,
+                AbyssTables.ChestRarityPct, state.Random) is { } eye)
+            drops.Add(eye);
+        drops.AddRange(dropsFor.Container(state.Level, count - drops.Count, AbyssTables.ChestRarityPct,
+            state.Random, type => JewelleryClasses.Contains(type.Class)));
+        return drops;
+    }
 
     /// <summary>A reward item's cell: the layout's nearest walkable cell to <paramref name="aim"/>, else the nearest one to
     /// the pit, else the player's own cell; inside the map.</summary>
