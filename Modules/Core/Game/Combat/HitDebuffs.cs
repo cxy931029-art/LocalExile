@@ -183,6 +183,14 @@ public static partial class Game
     static readonly RuleTable<SpawnedMonster, TimedEnemyModifier> IntimidateAttackTaken = new();
     static readonly RuleTable<SpawnedMonster, TimedEnemyModifier> IntimidateDamageReduction = new();
     static readonly RuleTable<SpawnedMonster, TimedEnemyModifier> MaimDotTaken = new();
+    static readonly RuleTable<SpawnedMonster, TimedEnemyModifier> MaimCriticalChance = new();
+    static readonly RuleTable<SpawnedMonster, TimedEnemyModifier> MaimCannotCrit = new();
+
+    internal static int MaimCriticalChanceMore(SpawnedMonster monster, double now) =>
+        monster.MaimedUntil > now && MaimCriticalChance.TryGetValue(monster, out var effect) ? effect.Strongest(now) : 0;
+
+    static bool MaimPreventsCritical(SpawnedMonster monster, double now) =>
+        monster.MaimedUntil > now && MaimCannotCrit.TryGetValue(monster, out var effect) && effect.Strongest(now) > 0;
     static readonly RuleTable<SpawnedMonster, TimedEnemyModifier> HinderRegeneration = new();
 
     internal static int IntimidateStunDuration(SpawnedMonster monster, double now) =>
@@ -287,7 +295,7 @@ public static partial class Game
                 + (spell ? 0 : (long)get(Stat.LocalMaimOnHitPct) + (critical ? get(Stat.MaimOnCritPctWithAttacks) : 0)
                     + (m.Poisons.Stacks(now) > 0 ? get(Stat.MaimOnHitPctVsPoisonedEnemies) : 0)));
         TryApplyMaimLocked(m, maim, Math.Max(0, get(Stat.SupportMaimedEnemiesPhysicalDamageTakenPlusPct)),
-            now, random, get(Stat.EnemiesYouMaimHaveDamageTakenOverTimePlusPct));
+            now, random, get(Stat.EnemiesYouMaimHaveDamageTakenOverTimePlusPct), get);
         if (spell && RandomRolls.Chance(get(Stat.SpellsChanceToHinderOnHitPct), 100, random))
             ApplyHinderLocked(m, now, regeneration: get(Stat.EnemiesYouHinderHaveLifeRegenerationRatePlusPct));
     }
@@ -377,13 +385,18 @@ public static partial class Game
         TryMaimOnHitLocked(m, chance, physicalTaken, now, random, 0);
 
     public static bool TryMaimOnHitLocked(SpawnedMonster m, int chance, int physicalTaken, double now, Random random,
-        int dotTaken) => m.Hostile && TryApplyMaimLocked(m, chance, physicalTaken, now, random, dotTaken);
+        int dotTaken) => TryMaimOnHitLocked(m, chance, physicalTaken, now, random, dotTaken, null);
+
+    static bool TryMaimOnHitLocked(SpawnedMonster m, int chance, int physicalTaken, double now, Random random,
+        int dotTaken, Func<uint, int>? get) =>
+        m.Hostile && TryApplyMaimLocked(m, chance, physicalTaken, now, random, dotTaken, get);
 
     /// <summary>Whether the player avoids an incoming Maim (immune_to_maim or Garukhan's avoid_maim_%_chance).</summary>
     public static bool PlayerAvoidsMaim(Func<uint, int> get, Random random) =>
         get(Stat.ImmuneToMaim) != 0 || RandomRolls.Chance(get(Stat.AvoidMaimPctChance), 100, random);
 
-    static bool TryApplyMaimLocked(SpawnedMonster m, int chance, int physicalTaken, double now, Random random, int dotTaken)
+    static bool TryApplyMaimLocked(SpawnedMonster m, int chance, int physicalTaken, double now, Random random,
+        int dotTaken, Func<uint, int>? get = null)
     {
         if (m.Dead || m.Life == 0) return false;
         if (m.Effects[Stat.ImmuneToMaim] != 0 || RandomRolls.Chance(m.Effects[Stat.AvoidMaimPctChance], 100, random))
@@ -398,7 +411,19 @@ public static partial class Game
             var modifiers = MaimDotTaken.GetOrCreateValue(m);
             modifiers.Add(now, now + MaimSeconds, dotTaken);
         }
-        m.MaimedUntil = Math.Max(m.MaimedUntil, now + MaimSeconds);
+        double until = now + MaimSeconds;
+        m.MaimedUntil = Math.Max(m.MaimedUntil, until);
+        if (get is not null)
+        {
+            bool gaze = get(Stat.AbyssalGazeRangedAbyssJewelsNeeded) is > 0 and var needed
+                && get(Stat.NumberOfRangedAbyssJewels) >= needed;
+            int crit = get(Stat.MaimYouApplyCausesEnemyCriticalStrikeChancePlusPctFinalAgainstSelf)
+                + (gaze ? get(Stat.AbyssalGazeMaimYouApplyCausesEnemyCriticalStrikeChancePlusPctFinalAgainstSelfIfEnoughRangedAbyssJewels) : 0);
+            AddTimedEnemyModifier(MaimCriticalChance, m, now, until, crit);
+            if (get(Stat.MaimYouApplyCausesCannotDealCriticalStrikes) != 0
+                || gaze && get(Stat.AbyssalGazeMaimYouApplyCausesCannotDealCriticalStrikesIfEnoughRangedAbyssJewels) != 0)
+                AddTimedEnemyModifier(MaimCannotCrit, m, now, until, 1);
+        }
         m.PresentationChanged?.Invoke();
         physicalTaken = Math.Max(0, physicalTaken);
         if (physicalTaken > 0 && (physicalTaken >= m.MaimedPhysicalTakenPct || m.MaimedPhysicalTakenUntil <= now))

@@ -167,7 +167,7 @@ public static partial class Game
             ? (e.UncappedCriticalChanceWith(basePermyriad, increasedCriticalAgainstTarget) + additionalCritical)
                 * (100 + CoveredInFrostCriticalPct) / 100
             : (long)e.CriticalChanceWith(basePermyriad, increasedCriticalAgainstTarget) + additionalCritical;
-        critical = !cannotCrit && !(m.HasCurses && m.Curses.PreventsCritical(now))
+        critical = !cannotCrit && !MaimPreventsCritical(m, now) && !(m.HasCurses && m.Curses.PreventsCritical(now))
             && (forceCritical || chance > 0 && random.Next(10_000) < chance);
         if (damageSuppressed) return DamagePacket.Empty;
         double factor = critical
