@@ -221,7 +221,14 @@ public sealed class DeliriumMirrorEncounter
 
     public void Attach(IModuleContext context) => _context = context;
 
-    public void Clear() => _states.Clear();
+    readonly ConditionalWeakTable<SpawnedMonster, object> _spawnedByMirror = new();
+    static readonly object MirrorSpawn = new();
+
+    public void Clear()
+    {
+        _states.Clear();
+        _spawnedByMirror.Clear();
+    }
 
     public static bool IsDeliriousMapStats(IReadOnlyDictionary<uint, int> stats)
     {
@@ -942,11 +949,6 @@ public sealed class DeliriumMirrorEncounter
         var clusters = ClusterBases(drop.Player);
         if (clusters.Length == 0) return;
         var rng = AreaRng(drop.Player);
-        if (boss)
-        {
-            drop.RolledItems.Add(clusters[rng.Next(clusters.Length)]);
-            return;
-        }
         double chance = (drop.Monster.Rarity switch
         {
             MonsterRarity.Unique => 0.25,
@@ -954,7 +956,15 @@ public sealed class DeliriumMirrorEncounter
             MonsterRarity.Magic => 0.012,
             _ => 0.004,
         }) + Math.Max(0, state.DepthPercent) * 0.0004;
-        if (rng.NextDouble() < chance)
+        if (boss || rng.NextDouble() < chance)
+            drop.RolledItems.Add(clusters[rng.Next(clusters.Length)]);
+
+        var player = drop.Player;
+        int clusterChance = player.Instance!.AreaStats(() => AreaLeagueStats(player))
+            .GetValueOrDefault(Stat.MapDeliriumMonsterClusterJewelDropChancePermyriad);
+        if (clusterChance > 0 && player.Area.Monsters.TryGetValue(drop.Monster.ObjectId, out var monster)
+            && _spawnedByMirror.TryGetValue(monster, out _)
+            && RandomRolls.Chance(clusterChance, 10_000, rng))
             drop.RolledItems.Add(clusters[rng.Next(clusters.Length)]);
     }
 
@@ -1267,6 +1277,7 @@ public sealed class DeliriumMirrorEncounter
                     {
                         if (state.Stage != MirrorStage.Active) return;
                         state.Monsters.Add(spawnedId);
+                        _spawnedByMirror.AddOrUpdate(monster, MirrorSpawn);
                         if (isPod) state.PodSpawned++;
                         else state.Spawned++;
                         if (boss is not null)
