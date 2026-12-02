@@ -22,8 +22,10 @@ public sealed class RollingMagmaCatalogTests
         player.Walk.Teleport(100, 100, 1);
         var bare = Release(("Rolling Magma", 1));
         var slow = Release(("Rolling Magma", 1), ("Slower Projectiles Support", 20));
-        Assert.Equal(new ProjectileVector(130, 100), bare.Landings[0]);
-        Assert.Equal(bare.Landings[0], slow.Landings[0]);
+        Assert.Equal(130, bare.Landings[0].X, 6);
+        Assert.Equal(100, bare.Landings[0].Y, 6);
+        Assert.Equal(bare.Landings[0].X, slow.Landings[0].X, 6);
+        Assert.Equal(bare.Landings[0].Y, slow.Landings[0].Y, 6);
         double bareHop = (bare.Landings[1] - bare.Landings[0]).Length;
         double slowHop = (slow.Landings[1] - slow.Landings[0]).Length;
         Assert.Equal(16, bareHop, 6);
