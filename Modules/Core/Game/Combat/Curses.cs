@@ -154,6 +154,7 @@ public static partial class Game
             && Get(Stat.IgnoreHexproof) == 0 && Get(Stat.Of("hexes_ignore_hexproof")) == 0
             && !(HexproofBypass(effect) is > 0 and var bypass && Get(bypass) != 0)
             && !RandomRolls.Chance(Get(Stat.ChanceToIgnoreHexproofPct), 100, AreaRng(player))) return false;
+        bool unaffectedByOwnedHex = !definition.Mark && casterId is null && Get(Stat.TargetsAreUnaffectedByYourHexes) != 0;
         var recipientEffects = monster.Effects;
         int chillingAreaEffect = Get(Stat.ChillingAreasAlsoGrantCurseEffectPlusPct);
         if (chillingAreaEffect != 0 && !InOwnedChillingArea(player, monster, now)) chillingAreaEffect = 0;
@@ -167,7 +168,7 @@ public static partial class Game
             * Math.Max(0, 1 + recipientEffects[Stat.MapMonstersCurseEffectOnSelfPlusPctFinal] / 100.0)
             * effectMultiplier * (hexMaster ? .8 : 1);
         if (recipientEffects[Stat.UnaffectedByCurses] != 0) more = 0;
-        Dictionary<uint, int> RecipientStats(int extra) => curseStats.Where(p => CurseRecipientStats.Contains(p.Key))
+        Dictionary<uint, int> RecipientStats(int extra) => unaffectedByOwnedHex ? [] : curseStats.Where(p => CurseRecipientStats.Contains(p.Key))
             .ToDictionary(p => p.Key, p => (int)Math.Truncate(p.Value * Math.Max(0, 1 + ((long)increased + extra) / 100d) * more));
         double seconds = definition.Mark ? double.PositiveInfinity : SkillDurationModifiers.Seconds(Own(Stat.BaseSkillEffectDuration),
             n => GolemStat(playerStats, n) + (n == SkillDurationModifiers.IncreasedDuration ? Get(Stat.CurseDurationPlusPct) + Get(Stat.CurseSkillEffectDurationPlusPct) : 0),
@@ -183,7 +184,7 @@ public static partial class Game
         int limit = curseLimit ?? CurseLimit(player, playerStats);
         int expandedCapacity = additionalCapacity > 0 ? ActorScale.Saturate((long)limit + additionalCapacity) : 0;
         double until = aura || hexMaster && !definition.Mark ? double.PositiveInfinity : now + seconds / rate;
-        int amplify = double.IsFinite(until) ? Get(Stat.WhileCurseIs50PctExpiredCurseEffectPlusPct) : 0;
+        int amplify = !unaffectedByOwnedHex && double.IsFinite(until) ? Get(Stat.WhileCurseIs50PctExpiredCurseEffectPlusPct) : 0;
         double amplifiesAt = amplify == 0 ? double.PositiveInfinity : now + (until - now) / 2;
         double maledictionAt = !definition.Mark && double.IsFinite(until) && Get(Stat.WhileCurseIs33PctExpiredMalediction) != 0
             ? now + (until - now) / 3 : double.PositiveInfinity;
@@ -212,8 +213,8 @@ public static partial class Game
             if (radius > 0)
                 transfer = new(effect, radius, curseStats, playerStats, addedEffect, effectMultiplier);
         }
-        var later = transferred?.Delayed;
-        if (transferred is null && pacify && double.IsFinite(until) && until > now
+        var later = unaffectedByOwnedHex ? null : transferred?.Delayed;
+        if (!unaffectedByOwnedHex && transferred is null && pacify && double.IsFinite(until) && until > now
             && Math.Max(0, 1 + increased / 100d) * more > 0)
         {
             const ushort pacifiedBuff = 2340;
