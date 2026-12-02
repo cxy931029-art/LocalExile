@@ -499,6 +499,8 @@ public static partial class Game
         if (!double.IsFinite(speed) || speed <= 0)
             throw new InvalidOperationException("Projectile release requires a finite positive speed.");
         var profile = definition.Parameters.Resolve(Get, speed, ArrowsFor(player, gem.Effect));
+        if (GatewayProjectileSkillProfiles.IsRollingMagma(effect, baseId => SkillsFor(player).IsVariantOf(gem.Effect, baseId)))
+            profile = profile with { GroundBounceDistance = ProjectileSpeed.Scale(profile.GroundBounceDistance, Player, ProjectileSkillSpeed) };
         if (effect is "FrostBolt" or "FrostBoltAltX" or "FrostBoltAltY" or "FrostBoltRoyale"
             && Get(Stat.FrostboltProjectileAcceleration) is > 0 and var acceleration)
             profile = profile with { Acceleration = profile.Speed * acceleration / 100d };
