@@ -1474,7 +1474,7 @@ public sealed class ItemDrops
         if (tier < 16 && (elevatedRegion ?? (stones > 0 && (stones >= 4 || rng.NextDouble() < stones / 4.0))))
             return Gold(monsterLevel, monster, rng);
         // Tier 16 map drops with socketed Voidstones can become Nightmare (Tier 17) maps (0.4% per Voidstone = 40 permyriad each).
-        if (tier == 16 && stones > 0 && mapTier >= 16)
+        if (tier == 16 && stones > 0)
         {
             double nightmareChance = Math.Clamp((stones * 40 + Math.Max(0, nightmareChancePermyriad)) / 10_000d, 0, 1);
             if (nightmareChance > 0 && rng.NextDouble() < nightmareChance
