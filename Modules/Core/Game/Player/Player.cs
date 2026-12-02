@@ -1704,7 +1704,10 @@ public static partial class Game
                     var siphon = TakeSiphonRegenerationLocked(player, RecoveryStat, lifeRegenFactor);
                     player.EnergyShield.Gain(leeched.EnergyShield + esFromLifeRate * seconds + periodicEs + periodicShield
                         + divineShieldEs + itemEsRegen + siphon.EnergyShield, esCeiling);
-                    double fortificationLife = FortificationOf(player).TakeRecovery(AreaTime(player));
+                    var fortification = FortificationOf(player);
+                    double fortificationTime = AreaTime(player);
+                    if (fortification.RegenPerStack != 0) EvaluateFortificationLocked(player, fortificationTime);
+                    double fortificationLife = fortification.TakeRecovery(fortificationTime);
                     if (convertLifeRegen) player.EnergyShield.Gain(fortificationLife, esCeiling);
                     double wardBreakLife = player.WardBreak.TakeRecovery(now) * (noRegeneration ? 0 : mapRecovery);
                     if (convertLifeRegen) player.EnergyShield.Gain(wardBreakLife, esCeiling);
