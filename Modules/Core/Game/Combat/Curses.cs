@@ -244,6 +244,8 @@ public static partial class Game
             Hinders = hinders,
             PreventsCriticalStrikes = preventsCritical,
             TransferChance = definition.Mark ? Get(Stat.YourMarksTransferToNearbyEnemiesOnDeathPctChance) : 0,
+            TrackMarkDamageTimeline = definition.Mark && caster == player.Id
+                && Get(Stat.DamageTakenPlusPctFinalFromEnemiesNearMarkedEnemy) != 0,
             Transfer = transfer,
             Rate = rate,
             UsesBaseExpiryRate = temporalChains,
@@ -291,7 +293,7 @@ public static partial class Game
             foreach (var m in player.Area.Monsters.Values.Where(m => !ReferenceEquals(m, monster) && m.HasCurses))
                 foreach (var mark in m.Curses.All.Values.Where(c => c.Caster == caster && c.Mark).ToArray())
                 { m.Curses.Remove(mark.Caster, mark.Effect, now); m.PresentationChanged?.Invoke(); }
-            if (caster == player.Id) TrackMarkTarget(player, monster);
+            if (caster == player.Id) TrackMarkTarget(player, monster, curse.TrackMarkDamageTimeline, now);
         }
         if (!aura && !fromPlacement && casterId is null)
             player.RecentEvents.Record(CursedEnemyRecently, now);
@@ -413,7 +415,8 @@ public static partial class Game
             if (hex.Transfer is not { } transfer || hex.Until <= now) continue;
             var owner = CurseOwnerInArea(player, hex.Caster);
             if (owner is null) continue;
-            int limit = CurseLimit(owner, CharacterPlayerStats(owner));
+            var stats = CharacterPlayerStats(owner);
+            int limit = CurseLimit(owner, stats);
             if (limit < 1) continue;
             foreach (var (_, target) in owner.Area.MonstersNear(at, transfer.Radius))
             {
@@ -460,11 +463,16 @@ public static partial class Game
                 .Select(m => (Monster: m, Distance: Dist(at, m.Walk.Position(now))))
                 .Where(candidate => candidate.Distance <= radius).OrderBy(candidate => candidate.Distance))
             {
-                var transferred = mark with { Applied = now, Buff = owner.NextBuff++ };
+                var transferred = mark with
+                {
+                    Applied = now,
+                    Buff = owner.NextBuff++,
+                    TrackMarkDamageTimeline = stats.GetValueOrDefault(Stat.DamageTakenPlusPctFinalFromEnemiesNearMarkedEnemy) != 0,
+                };
                 target.Monster.Curses.Put(transferred, limit);
                 if (!ReferenceEquals(target.Monster.Curses.All.GetValueOrDefault((mark.Caster, mark.Effect)), transferred)) continue;
                 dead.Curses.Remove(mark.Caster, mark.Effect, now);
-                TrackMarkTarget(owner, target.Monster);
+                TrackMarkTarget(owner, target.Monster, transferred.TrackMarkDamageTimeline, now);
                 dead.PresentationChanged?.Invoke();
                 target.Monster.PresentationChanged?.Invoke();
                 break;

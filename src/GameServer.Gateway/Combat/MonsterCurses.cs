@@ -31,6 +31,7 @@ public sealed class MonsterCurses(Action? changed = null)
         public IReadOnlyDictionary<uint, int>? AmplifiedStats { get; init; }
         public int ExpandedCapacity { get; init; }
         public bool IgnoresLimit { get; init; }
+        public bool TrackMarkDamageTimeline { get; init; }
         public (int Radius, double Seconds, int FireArt, int CausticArt)? AlchemistGround { get; init; }
         public EndTrigger? TriggerOnEnd { get; init; }
         public uint BuffCaster { get; init; } = Caster;
@@ -48,6 +49,7 @@ public sealed class MonsterCurses(Action? changed = null)
     List<Curse>? endedTriggers;
     List<uint>? soulRecipients;
     List<(double From, double Until, int Percent)>? endedRegeneration;
+    List<(uint Caster, double From, double Until)>? endedMarks;
 
     public IEnumerable<Curse> Applications => parallelHexes is { Count: > 0 } concurrent
         ? All.Values.Concat(concurrent.Values) : All.Values;
@@ -114,9 +116,22 @@ public sealed class MonsterCurses(Action? changed = null)
     public bool HasMark(uint caster, double now)
     {
         foreach (var mark in All.Values)
-            if (mark.Mark && mark.Caster == caster && mark.Until > now) return true;
+            if (mark.Mark && mark.Caster == caster && mark.Applied <= now && now < mark.Until) return true;
         return false;
     }
+
+    /// <summary>Mark applications that still overlap the recipient's unsettled damage time.</summary>
+    public IEnumerable<(double From, double Until)> MarkPeriods(uint caster, double from)
+    {
+        if (endedMarks is not null)
+            foreach (var period in endedMarks)
+                if (period.Caster == caster && period.Until > from) yield return (period.From, period.Until);
+        foreach (var mark in All.Values)
+            if (mark.Mark && mark.Caster == caster && mark.Until > from) yield return (mark.Applied, mark.Until);
+    }
+
+    public void ForgetMarkPeriods(uint caster, double through) =>
+        endedMarks?.RemoveAll(period => period.Caster == caster && period.Until <= through);
 
     public bool Malediction(double now)
     {
@@ -195,6 +210,13 @@ public sealed class MonsterCurses(Action? changed = null)
             (endedRegeneration ??= []).Add((curse.Applied, until, curse.LifeRegenerationPct));
     }
 
+    void EndMark(Curse curse, double now)
+    {
+        double until = Math.Min(curse.Until, now);
+        if (curse.TrackMarkDamageTimeline && until > curse.Applied)
+            (endedMarks ??= []).Add((curse.Caster, curse.Applied, until));
+    }
+
     public void Put(Curse curse, int limit)
     {
         if (limit < 1 && curse.ExpandedCapacity < 1 && !curse.IgnoresLimit) return;
@@ -202,6 +224,7 @@ public sealed class MonsterCurses(Action? changed = null)
         if (FindApplication(key.Caster, key.Effect, curse.IgnoresLimit) is { } previous)
         {
             EndRegeneration(previous, curse.Applied);
+            EndMark(previous, curse.Applied);
             if (previous.TriggerOnEnd is not null && previous.Until <= curse.Applied)
                 (endedTriggers ??= []).Add(previous);
         }
@@ -276,7 +299,11 @@ public sealed class MonsterCurses(Action? changed = null)
         else if (parallelHexes?.Remove(key) != true) return false;
         if (!ReferenceEquals(curse, uncommitted))
         {
-            if (now is double at) EndRegeneration(curse, at);
+            if (now is double at)
+            {
+                EndRegeneration(curse, at);
+                EndMark(curse, at);
+            }
             if (curse.TriggerOnEnd is not null) (endedTriggers ??= []).Add(curse);
         }
         return true;
@@ -294,6 +321,7 @@ public sealed class MonsterCurses(Action? changed = null)
         endedTriggers = null;
         soulRecipients = null;
         endedRegeneration = null;
+        endedMarks = null;
         HexTransferResolved = false;
         if (All.Count > 0) { All.Clear(); parallelHexes?.Clear(); Rebuild(); }
     }
