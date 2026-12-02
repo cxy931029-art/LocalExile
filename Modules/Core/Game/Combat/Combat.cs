@@ -953,10 +953,10 @@ public static partial class Game
                         cursedBeforeHit: preCursed) is { } packets)
                     (ignited, igniteLog) = (packets, IgnitedLog(targetId, m, critical, at));
                 bool physicalBleedHit = ownRolled[DamageType.Physical].Max > 0;
-                if (life > 0 && (physicalBleedHit || CanAggravateBleed(prehit.Bleed))
+                if (life > 0 && (physicalBleedHit || CanAggravateBleed(prehit.Bleed, m, at))
                     && BleedOnHitLocked(player, targetId, m, prehit.Bleed, critical, at,
                         BleedReflected(playerStats), playerOwned: true, playerStats: playerStats, skillStats: ownPenetration,
-                        cursedBeforeHit: preCursed, physicalHit: physicalBleedHit) is { } cut)
+                        cursedBeforeHit: preCursed, physicalHit: physicalBleedHit, attackHit: true) is { } cut)
                     (bled, bleedLog) = (cut, BleedingLog(targetId, m, critical, at));
                 TriggerElementalRelicLocked(player, m, hit: damage > 0, killed: life == 0);
                 if (!isSplash)
@@ -4064,7 +4064,7 @@ public static partial class Game
         int? rallyingDamage = null, RetainedAreaAttack? retainedAttack = null, IReadOnlyList<uint>? contactTargets = null,
         double hitMore = 1, double spellMore = 1, double ailmentMore = 1, bool forceCritical = false, IncinerateWave? incinerateWave = null,
         TraumaUse? traumaUse = null, SupportedGem? triggeredSpellSource = null, MeleeRepeatTargets? repeatTargets = null,
-        double decayMore = 1) =>
+        double decayMore = 1, bool projectileImpact = false) =>
         AreaSkillHitStrike(player, skillId, gem, from, to, immediate, sequence, actionToken, cooldownUse,
             melee, damageMore, excludeMonster, criticalRoll, channelGeneration, targetId, repeat, radiusOverride, once,
             repeatDelay, radiusMore, sacrifice, swingAt, triggeredCurrent, discharge, 0, null, ruthlessUse, null, scaledBlastChaos,
@@ -4077,7 +4077,8 @@ public static partial class Game
             flurryRelease: flurryRelease, nearbyOnly: nearbyOnly, seismicExerted: seismicExerted, ancestralTargets: ancestralTargets,
             rallyingDamage: rallyingDamage, contactTargets: contactTargets, hitMore: hitMore, spellMore: spellMore, ailmentMore: ailmentMore,
             forceCritical: forceCritical, incinerateWave: incinerateWave, traumaUse: traumaUse,
-            triggeredSpellSource: triggeredSpellSource, repeatTargets: repeatTargets, decayMore: decayMore);
+            triggeredSpellSource: triggeredSpellSource, repeatTargets: repeatTargets, decayMore: decayMore,
+            projectileImpact: projectileImpact);
 
     private static async Task AreaSkillHitStrike(Player player,
         ushort skillId, (ushort Id, int Effect, string Name, int Level, int Quality, uint Gem) gem, (int X, int Y) from, (int X, int Y) to,
@@ -4099,7 +4100,7 @@ public static partial class Game
         LacerateUse? lacerate = null, SupportedGem? triggeredSpellSource = null, bool seismicExerted = false,
         int ancestralTargets = 0, int? rallyingDamage = null, TraumaUse? traumaUse = null, int extraOtherWarcries = 0,
         double hitMore = 1, double spellMore = 1, double ailmentMore = 1, bool forceCritical = false, IncinerateWave? incinerateWave = null,
-        MeleeRepeatTargets? repeatTargets = null, double decayMore = 1)
+        MeleeRepeatTargets? repeatTargets = null, double decayMore = 1, bool projectileImpact = false)
     {
         var paidVaal = SkillsFor(player).VaalBudget(gem.Effect, gem.Level) is null ? null : player.VaalUse;
         var hitPlan = SkillHitPlan.ForSkill(SkillsFor(player), gem.Effect, gem.Level, gem.Quality);
@@ -5712,6 +5713,7 @@ public static partial class Game
                     (damage, resistance, var mitigated, var takenRules) = ResolveMonsterHit(m, rolled, critical, attack: !spell, at,
                         resonance.Mods, PenetrationAgainst(player, id, at, resonance.Penetration),
                         damageRoll.InvertsResistance(AreaRng(player), inversionChance), AreaRng(player),
+                        additionalTakenPct: projectileImpact ? ProjectileCurseStat(m, global::Stat.ProjectileDamageTakenPlusPct, at) : 0,
                         additionalElementalTakenPct: witheredElemental,
                         overwhelmPhysicalReduction: overwhelmPhys, cannotSuppress: cannotSuppress);
                     hitCode = HitCode(mitigated);
@@ -5830,7 +5832,7 @@ public static partial class Game
                         if (infernalStrike && (!immolation || !gainedImmolationCharge))
                         {
                             var use = new InfernalBlowUse(skillId, gem, admittedGem, criticalRoll, sequence, ruthless,
-                                repeat, cryExerted == true);
+                                repeat, cryExerted == true, ownerContact);
                             ApplyInfernalBlowContact(player, id, m, use, immolation, !immolation && isSplashVictim, playerStats, at);
                             gainedImmolationCharge |= immolation;
                         }
@@ -5927,10 +5929,11 @@ public static partial class Game
                                     igniteDps * flameSurgeNewIgnite / 100d, skillStats, playerStats);
                         }
                         bool physicalBleedHit = rolled[DamageType.Physical].Max > 0;
-                        if (m.Life > 0 && !spell && (physicalBleedHit || CanAggravateBleed(profile.Bleed))
+                        if (m.Life > 0 && !spell && (physicalBleedHit || CanAggravateBleed(profile.Bleed, m, at))
                             && BleedOnHitLocked(player, id, m, profile.Bleed, critical, at,
                                 BleedReflected(playerStats), playerOwned: ownerContact, playerStats: playerStats,
-                                skillStats: skillStats, cursedBeforeHit: preCursed, physicalHit: physicalBleedHit) is { } cut)
+                                skillStats: skillStats, cursedBeforeHit: preCursed, physicalHit: physicalBleedHit,
+                                attackHit: true) is { } cut)
                             (bled, bleedLog) = (cut, BleedingLog(id, m, critical, at));
                         if (hex is not null)
                         {
@@ -6387,8 +6390,10 @@ public static partial class Game
         ApplyMonsterHitLocked(player, m, damage, rampageSource, playerStats, allyAt, cull, null);
 
     static MonsterHit? ApplyTypedMonsterHitLocked(Player player, SpawnedMonster m, int damage, int chaosDamage,
-        (int X, int Y)? allyAt = null, IReadOnlyDictionary<uint, int>? playerStats = null, Cull cull = default, bool critical = false) =>
-        ApplyMonsterHitCoreLocked(player, m, damage, null, playerStats, allyAt, cull, null, chaosDamage, critical: critical);
+        (int X, int Y)? allyAt = null, IReadOnlyDictionary<uint, int>? playerStats = null, Cull cull = default, bool critical = false,
+        Action? onAccepted = null) =>
+        ApplyMonsterHitCoreLocked(player, m, damage, null, playerStats, allyAt, cull, null, chaosDamage,
+            critical: critical, onAccepted: onAccepted);
 
     static MonsterHit? ApplyMonsterIndirectDamageLocked(Player player, SpawnedMonster monster, int damage,
         int chaosDamage = 0, (int X, int Y)? allyAt = null, IReadOnlyDictionary<uint, int>? playerStats = null) =>
@@ -6421,7 +6426,7 @@ public static partial class Game
         bool? rampageSource, IReadOnlyDictionary<uint, int>? playerStats, (int X, int Y)? allyAt,
         Cull cull, IReadOnlyDictionary<uint, int>? cullPlayer, int chaosDamage, ImpaleContact? impale = null,
         bool bypassesShell = false, bool ignoresProximityShield = false, bool? ownHit = null, bool hitContact = true,
-        Player? reapHitOwner = null, bool critical = false)
+        Player? reapHitOwner = null, bool critical = false, Action? onAccepted = null)
     {
         if (m.Dead || m.Life == 0) return null;
         // The Divine shrine's aura: a monster wearing base_cannot_be_damaged (MonsterAuraEffect puts it in the monster's
@@ -6432,6 +6437,7 @@ public static partial class Game
         if (!ignoresProximityShield && (MapEssences.ProximityShieldBlocksLocked(player, m, allyAt)
             || MonsterProximityShieldBlocksLocked(player, m, allyAt, hitContact))) return null;
         if (damage > 0 && AvoidsMonsterHit(m)) return null;
+        onAccepted?.Invoke();
         double hitNow = ProjectileWorldTime(player);
         if (impale is { } contact)
         {

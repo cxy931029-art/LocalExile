@@ -204,7 +204,9 @@ public static partial class Game
             if (crit) damage = DamageModel.CriticalDamage(damage,
                 CriticalMultiplierOn(m, SupportedCriticalMultiplier(player, skillId), now, caster, skill.Stats));
             int chaosDamage = MonsterHitChaosDamage(m, mitigated, spell: true, now, damage, takenRules);
-            if (ApplyTypedMonsterHitLocked(player, m, damage, chaosDamage, allyAt: from) is not { } accepted) return;
+            uint lifeBefore = m.Life;
+            var cull = totem ? Cull.Of(null, skill.Stats, crit, spell: true) with { RecoverLifePct = 0 } : default;
+            if (ApplyTypedMonsterHitLocked(player, m, damage, chaosDamage, allyAt: from, cull: cull) is not { } accepted) return;
             if (totem)
             {
                 ArcaneSurgeOnSpellHitLocked(player, ownerStats, m);
@@ -225,8 +227,10 @@ public static partial class Game
             }
             if (totem) TotemKillLocked(m, accepted.Life);
             else OwnedKillLocked(m, accepted.Life);
+            var stun = OwnerStun(player, skill.Effect, m, damage, mitigated, melee: false,
+                spell: true, crit, caster, skill.Stats, lifeBefore) with { Owner = null };
             CommitAcceptedHitLocked(player, id, m, accepted, damage, now, totem ? "Arc totem" : "placed Arc", playerKill: false,
-                skill: skill.Stats);
+                stun: stun, skill: skill.Stats);
         }
 
         if (effect == ArcSurgingEffect)
@@ -236,7 +240,8 @@ public static partial class Game
             Land(first, 0, origin);
             foreach (uint target in splitTargets) Land(target, 0, at);
         }
-        else ArcChainTargets(player, first, origin, now, range, chains, effect == "ArcAltY", Land);
+        else ArcChainTargets(player, first, origin, now, range, chains, effect == "ArcAltY", Land,
+            secondaryCanRevisitMain: totem && effect == "ArcAltY");
     }
 
     static void WriteSpellProxyHit(ProjectileSession session, uint emitter, ushort sequence, uint id, SpawnedMonster monster,
@@ -262,7 +267,7 @@ public static partial class Game
             .Where(p => p.Distance <= range).OrderBy(p => p.Distance).ThenBy(p => p.Id).Take(splits).Select(p => p.Id);
 
     static void ArcChainTargets(Player player, uint first, (int X, int Y) origin, double now, int range, int chains,
-        bool canOscillate, Action<uint, int, (int X, int Y)> land)
+        bool canOscillate, Action<uint, int, (int X, int Y)> land, bool secondaryCanRevisitMain = false)
     {
         var mainTargets = new HashSet<uint>();
         uint current = first, previous = 0;
@@ -278,7 +283,7 @@ public static partial class Game
                 .Where(p => p.Distance <= range).OrderBy(p => p.Distance).ThenBy(p => p.Id).ToList();
             if (nearby.Count == 0) break;
             uint next = nearby[0].Id;
-            if (nearby.Skip(1).FirstOrDefault(p => !mainTargets.Contains(p.Id)) is { Id: > 0 } secondary)
+            if (nearby.Skip(1).FirstOrDefault(p => secondaryCanRevisitMain || !mainTargets.Contains(p.Id)) is { Id: > 0 } secondary)
                 land(secondary.Id, remaining - 1, at);
             origin = at;
             previous = current;

@@ -23,7 +23,8 @@ public static partial class Game
         Stat.SupportBonechillColdDamagePlusPctFinal, Stat.UniqueRingSupportEffectDamagePlusPctFinal,
         Stat.CrueltyDamageOverTimePlusPctFinal, Stat.SupportTrapAndMineDamagePlusPctFinal,
         Stat.SupportTrapDamagePlusPctFinal, Stat.SupportRemoteMine2DamagePlusPctFinal, Stat.SupportDivineCryDamagePlusPctFinal,
-        Stat.SupportCrabTotemDamagePlusPctFinal,
+        Stat.SupportCrabTotemDamagePlusPctFinal, Stat.SupportReducedDurationDamagePlusPctFinal,
+        Stat.SupportGemElementalDamagePlusPctFinal,
     ];
 
     static bool ChillingAreaIncreasesColdTaken(IReadOnlyDictionary<uint, int> stats) =>
@@ -52,7 +53,8 @@ public static partial class Game
         double more = ColdGroundMore.Aggregate(1d, (value, stat) => value * Math.Max(0, 1 + own(stat) / 100d));
         double multiplier = Math.Max(0, 1 + ((double)get(Stat.DotMultiplierPlus) + get(Stat.ColdDotMultiplierPlus)) / 100d);
         return Math.Max(0, own(Stat.BaseColdDamageToDealPerMinute) / 60d) * Math.Max(0, 1 + increased / 100) * more * multiplier
-            * DamageStats.SkillDotMore(DamageType.Cold, get);
+            * DamageStats.SkillDotMore(DamageType.Cold, get)
+            * DamageStats.ElementalMore(get(Stat.CombinedElementalDamagePlusPctFinal));
     }
 
     public sealed partial class ProjectileSession
@@ -123,6 +125,14 @@ public static partial class Game
                 + Get(Stat.ChillingAreaMovementVelocityPlusPct);
             double pace = 10 * Math.Max(0, 1 + increase / 100);
             int limit = Own(Stat.ArcticBreathMaximumNumberOfSkullsAllowed);
+            double now = ProjectileWorldTime(Player);
+            if (Own(Stat.SpellDamageModifiersApplyToSkillDot) != 0)
+            {
+                dps *= PlayerHitDamage.SpellDamageMore(Source, DamageTypeHistory.Cold);
+                if (ArcaneSurgeActive(Player, now))
+                    dps *= Math.Max(0, 1 + Own(Stat.SupportArcaneSurgeSpellDamagePlusPctFinalWhileYouHaveArcaneSurge) / 100d);
+            }
+            dps *= LifetapDamageOverTimeMore(Player, now, Own);
             PlaceCreepingGround(value.Position, radius, duration, dps, stats, new(shot.Effect, pace, limit), KillLootSupport.Read(own));
         }
 
