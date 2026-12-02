@@ -11,6 +11,7 @@ public sealed class MonsterCurses(Action? changed = null)
     {
         public bool RemainsOnDeath { get; init; }
         public int CursedDamageTaken { get; init; }
+        public int LifeRegenerationPct { get; init; }
         public int TransferChance { get; init; }
         public HexTransfer? Transfer { get; init; }
         public bool PreventsCriticalStrikes { get; init; }
@@ -36,6 +37,7 @@ public sealed class MonsterCurses(Action? changed = null)
     public bool HexTransferResolved { get; set; }
     Dictionary<uint, int> stats = [];
     bool hasCursedDamageTaken, hasCriticalPrevention, hasExpandedCurse, hasDelayedBuff, hasMalediction;
+    bool hasRegenerationReduction;
     List<Curse>? endedTriggers;
 
     public bool HasActive(double now)
@@ -78,6 +80,16 @@ public sealed class MonsterCurses(Action? changed = null)
         foreach (var curse in All.Values)
             if (curse.MaledictionAt <= now && curse.Until > now) return true;
         return false;
+    }
+
+    public double LifeRegenerationFactor(double now)
+    {
+        if (!hasRegenerationReduction) return 1;
+        int reduction = 0;
+        foreach (var curse in All.Values)
+            if (curse.Applied <= now && now < curse.Until)
+                reduction = Math.Min(reduction, curse.LifeRegenerationPct);
+        return Math.Max(0, 1 + reduction / 100d);
     }
 
     public int DamageTaken(double now)
@@ -202,8 +214,10 @@ public sealed class MonsterCurses(Action? changed = null)
     {
         stats = [];
         hasCursedDamageTaken = hasCriticalPrevention = hasExpandedCurse = hasDelayedBuff = hasMalediction = false;
+        hasRegenerationReduction = false;
         foreach (var curse in All.Values)
         {
+            hasRegenerationReduction |= curse.LifeRegenerationPct < 0;
             hasCursedDamageTaken |= curse.CursedDamageTaken > 0;
             hasCriticalPrevention |= curse.PreventsCriticalStrikes;
             hasExpandedCurse |= curse.ExpandedCapacity > 0;

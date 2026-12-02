@@ -918,7 +918,8 @@ public static partial class Game
             if (windows.Count == 0) EnemyRegenWindows.Remove(m);
         }
         if (recovery <= 0 && spreadRecovery <= 0 && periodicRecovery <= 0 && leechRecovery <= 0) return;
-        double total = m.Regen + recovery + spreadRecovery + periodicRecovery + leechRecovery;
+        double curseFactor = m.HasCurses ? m.Curses.LifeRegenerationFactor(now) : 1;
+        double total = m.Regen + (recovery + periodicRecovery) * curseFactor + spreadRecovery + leechRecovery;
         uint whole = (uint)Math.Truncate(total);
         m.Regen = total - whole;
         if (whole == 0) return;
