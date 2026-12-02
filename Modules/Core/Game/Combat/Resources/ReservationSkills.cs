@@ -291,11 +291,10 @@ public static partial class Game
         bool herald = IsHeraldAura(aura.EffectId);
         int Player(uint n) => GolemStat(playerStats, n);
         int Own(uint n) => GolemStat(skill.Stats, n);
-        var penetration = tempest ? Penetration.Of(playerStats, Stats, attack: false, skill.Stats) : default;
+        var penetration = thunder || tempest ? Penetration.Of(playerStats, Stats, attack: false, skill.Stats) : default;
         var leech = tempest ? HitLeechSources(playerStats, attack: false, skill.Stats) : default;
         var hitRolls = HitRollsFor(playerStats).ForSkill(Own, spell,
             elementalSkill: IsElementalSkill(player, aura.Effect));
-        var penetration = thunder ? Penetration.Of(playerStats, Stats, attack: false, skill.Stats) : default;
         LeechSources? thunderLeech = null;
         if (thunder && Own(Stat.LifeLeechFromAnyDamagePermyriad) is > 0 and var lifeLeech)
         {
