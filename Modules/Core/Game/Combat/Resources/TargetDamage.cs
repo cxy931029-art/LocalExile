@@ -103,6 +103,7 @@ public static partial class Game
         || get(Stat.LeechMasteryHitDamagePlusPctFinalVsLeechImmune) != 0
         || get(Stat.PassiveMasteryHitAilmentDamagePlusPctFinalVsEnemiesWith5PlusPoisons) != 0
         || get(Stat.PoisonOnNonPoisonedEnemiesDamagePlusPct) != 0
+        || get(Stat.PoisonDotMultiplierPlusVsBleedingEnemies) != 0
         || get(Stat.ViperStrikeAttackDamagePerPoisonOnEnemyPlusPct) != 0
         || get(Stat.MaximumAddedPhysicalDamagePerImpaledOnEnemy) > 0;
 
@@ -116,6 +117,7 @@ public static partial class Game
     {
         internal long PoisonOnlyIncrease { get; init; }
         internal int FreshPoisonIncrease { get; init; }
+        internal int PoisonDotMultiplierPlus { get; init; }
         internal int ChaosMore { get; init; }
         internal int ColdAsFire { get; init; }
         internal double ChaosFactor => DamageFactor(ChaosMore);
@@ -198,6 +200,7 @@ public static partial class Game
         {
             PoisonOnlyIncrease = viper,
             FreshPoisonIncrease = target.Poisons.Stacks(at) == 0 ? Get(Stat.PoisonOnNonPoisonedEnemiesDamagePlusPct) : 0,
+            PoisonDotMultiplierPlus = target.Bleeds.IgnitedAt(at) ? Get(Stat.PoisonDotMultiplierPlusVsBleedingEnemies) : 0,
             AilmentTargetFlatDamage = AilmentTargetFlatDamage(Get, target, at),
             ChaosMore = chaosMore, ColdAsFire = coldAsFire,
         };

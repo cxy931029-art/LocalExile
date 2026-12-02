@@ -983,7 +983,8 @@ public static partial class Game
                     poisonScale *= Math.Max(0, (baseIncreased + freshPct) / (double)baseIncreased);
             }
             double nonCritScale = poisonScale, critScale = poisonScale;
-            if (m.Bleeds.IgnitedAt(now) && Player(Stat.KeystoneAilmentCrit) == 0 && Skill(Stat.KeystoneAilmentCrit) == 0
+            if (!effectivePoison.BleedingTargetMultiplierApplied && m.Bleeds.IgnitedAt(now)
+                && Player(Stat.KeystoneAilmentCrit) == 0 && Skill(Stat.KeystoneAilmentCrit) == 0
                 && (long)Player(Stat.PoisonDotMultiplierPlusVsBleedingEnemies) + Skill(Stat.PoisonDotMultiplierPlusVsBleedingEnemies) is long bleedMulti and not 0)
             {
                 long baseMulti = 100L + Player(Stat.DotMultiplierPlus) + Skill(Stat.DotMultiplierPlus)

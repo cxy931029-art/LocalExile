@@ -31,6 +31,7 @@ public sealed class MonsterPoisons
 
         public bool AllDamageWithWeapon { get; init; }
         internal bool FreshTargetIncreaseApplied { get; init; }
+        internal bool BleedingTargetMultiplierApplied { get; init; }
         public int WeaponCriticalChance { get; init; }
         public bool AllDamageWithTriggeredSpell { get; init; }
         public bool TriggeredSpellPoisonsOnHit { get; init; }

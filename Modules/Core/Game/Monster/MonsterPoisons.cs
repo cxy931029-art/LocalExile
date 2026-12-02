@@ -44,7 +44,8 @@ public static partial class Game
     /// <summary>The default melee attack's poison, from the rows <see cref="DefaultAttackIgnite"/> reads.</summary>
     public static MonsterPoisons.Settings DefaultAttackPoison(Player player, IReadOnlyDictionary<uint, int> playerStats,
         SkillCatalog.Unarmed? weapon = null, long additionalIncreased = 0, DamageConversion? conversion = null,
-        int? accuracy = null, TargetStateEffects targetEffects = default, int freshTargetIncrease = 0)
+        int? accuracy = null, TargetStateEffects targetEffects = default, int freshTargetIncrease = 0,
+        int poisonDotMultiplierPlus = 0)
     {
         int Get(uint key) => playerStats.GetValueOrDefault(key);
         var sourceWeapon = weapon ?? WeaponFor(player);
@@ -58,11 +59,13 @@ public static partial class Game
                 WeaponStats = sourceWeapon.LocalSources,
                 TargetIncreases = targetEffects.AilmentIncreases,
                 PoisonOnlyIncrease = freshTargetIncrease,
+                PoisonDotMultiplierPlus = poisonDotMultiplierPlus,
             },
             raw, damageConversion, Get, additionalIncreased),
             "main_hand", Get, sourceWeapon.LocalSources, player: player) with
         {
             FreshTargetIncreaseApplied = freshTargetIncrease != 0,
+            BleedingTargetMultiplierApplied = poisonDotMultiplierPlus != 0,
         };
     }
 
