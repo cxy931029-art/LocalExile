@@ -118,6 +118,20 @@ public static partial class Game
         PresentNearby(player);
     }
 
+    static void DesecrateOnBlockLocked(Player player, double now, IReadOnlyDictionary<uint, int> stats)
+    {
+        int chance = stats.GetValueOrDefault(Stat.DesecrateOnBlockPctChanceToCreate);
+        int radius = stats.GetValueOrDefault(Stat.DesecrateOnBlockBaseRadius);
+        int durationMs = stats.GetValueOrDefault(Stat.DesecrateOnBlockDurationMs);
+        int damagePerMinute = stats.GetValueOrDefault(Stat.DesecrateOnBlockBaseChaosDamageToDealPerMinute);
+        if (player.PlayerLife == 0 || chance <= 0 || radius <= 0 || durationMs <= 0 || damagePerMinute <= 0
+            || !GameServer.Core.World.RandomRolls.Chance(chance, 100, AreaRng(player))) return;
+        var at = player.Walk.Position(now);
+        var session = ProjectilesFor(player);
+        session.PlaceDamageGround(new(at.X, at.Y), radius, durationMs / 1000d, GameServer.Core.World.DamageType.Chaos,
+            damagePerMinute / 60d, session.Runtime.Now, desecrated: true);
+    }
+
     static void MaybeCreateProfaneGroundLocked(Player player, (int X, int Y) at, IReadOnlyDictionary<uint, int> playerStats)
     {
         int chance = FlaskGrounds.ProfaneChance(name => name is var key ? playerStats.GetValueOrDefault(key) : 0);
