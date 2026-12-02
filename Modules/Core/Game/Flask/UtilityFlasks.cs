@@ -73,7 +73,7 @@ public static partial class Game
             FlaskToLinkedTargetsLocked(player, flask.Item, local, utility, Get);
             QueueMapFlaskMeteor(player, now);
             TriggerTauntingContraptionOnFlaskUseLocked(player, now);
-            ApplyPaidFlaskFleeLocked(player, local, now);
+            ApplyPaidLionFlaskLocked(player, local, character, now);
             TryRestoreBrokenWard(player, now, Get(Stat.WardPctChanceToRestoreOnFlaskUse), AreaRng(player));
             if (Get(Stat.CannotBeAffectedByFlasks) == 0) ProtectFlaskMovementDebuffsLocked(player, local, now);
             RemoveFlaskMovementDebuffsLocked(player, Get(Stat.RemoveMaimAndHinderOnFlaskUse));
@@ -155,14 +155,21 @@ public static partial class Game
                 yield return enemy;
     }
 
-    static void ApplyPaidFlaskFleeLocked(Player player, IReadOnlyDictionary<uint, int> local, double now)
+    static void ApplyPaidLionFlaskLocked(Player player, IReadOnlyDictionary<uint, int> local,
+        IReadOnlyDictionary<uint, int> character, double now)
     {
         int chance = local.GetValueOrDefault(Stat.LocalFlaskUseCausesMonsterFleeChancePct);
-        if (chance <= 0) return;
+        bool knockback = local.GetValueOrDefault(Stat.LocalFlaskUseCausesAreaKnockback) != 0;
+        if (chance <= 0 && !knockback) return;
         var from = player.Walk.Position(now);
-        foreach (var enemy in NearbyFlaskEnemies(player, from, LionFlaskUseRadius, now))
+        var random = AreaRng(player);
+        foreach (var enemy in NearbyFlaskEnemies(player, from, LionFlaskUseRadius, now).ToArray())
+        {
+            if (knockback)
+                KnockbackOnHitLocked(player, enemy, character, null, now, random, origin: from, guaranteed: true, nativeHit: false);
             if (!enemy.Asleep && !enemy.StageRunning && !enemy.Scripted)
                 TryFleeFromHitLocked(player, enemy, from, chance, now);
+        }
     }
 
     /// <summary>What one use of a utility flask applies, from the character's stats <paramref name="get"/>: the effect's
