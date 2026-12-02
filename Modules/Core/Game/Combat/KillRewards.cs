@@ -1,6 +1,7 @@
 using GameServer.Core.Protocol.Instance;
 using GameServer.Core.World;
 using GameServer.Modding;
+using GameServer.Modules.Atlas;
 
 // Unified monster kill-reward & NoRewards funnel shared across melee/AoE/DoT (Combat.cs), projectiles
 // (ProjectileReactions.cs), minions/accepted hits (MinionOutcomes.cs), and party kill shares (SharedKills.cs).
@@ -218,6 +219,7 @@ public static partial class Game
                     drops.Add(mapDrop);
                 if (RollVividMemoriesMap(player, m, map, mapMods, rng) is { } memory)
                     drops.Add(memory);
+                AddGuardianMapDrops(player, m, at, map, mapMods, rng, award, drops);
             }
             // GoldAmountCore already applies the monster rarity multiplier (e.g. 15x Unique), so pass player+area IIR/IIQ
             // rather than monster/boss IIR/IIQ to avoid double-multiplying Act Boss gold stacks.
@@ -260,6 +262,37 @@ public static partial class Game
         var stacked = ItemDrops.Stacked(drops);
         if (award) modded?.Award();
         return stacked;
+    }
+
+    static void AddGuardianMapDrops(Player player, SpawnedMonster monster, (int X, int Y) at, MapDevice.Run? run,
+        MapMods? mods, Random rng, bool award, List<ItemDrops.Drop> drops)
+    {
+        if (run is not { Atlas: true, Area.Tier: >= 14 } || monster.Rarity != MonsterRarity.Unique
+            || mods is null || mods.Get(Stat.MapMonsterNoMapDrops) > 0
+            || AtlasProgress.OfArea(run.Area.Id) is not { IsNormalMap: true } node) return;
+
+        int shaper = mods.Get(Stat.MapBossChanceToDropAdditionalShaperGuardianMapPermyriad);
+        int elder = mods.Get(Stat.MapBossChanceToDropAdditionalElderGuardianMapPermyriad);
+        const string rolled = "Atlas.GuardianMapsRolled";
+        if ((shaper <= 0 && elder <= 0) || player.Instance.ContentState.ContainsKey(rolled)
+            || !AtlasProgress.CompletesMap(node, ModMonster(monster, at), player.Area)
+            || (award && !player.Instance.ContentState.TryAdd(rolled, "1"))) return;
+
+        var items = ItemsFor(player);
+        bool dropShaper = RandomRolls.Chance(shaper, 10_000, rng);
+        bool dropElder = RandomRolls.Chance(elder, 10_000, rng);
+        if (dropShaper && items.Find("Metadata/Items/Maps/MapKeyShaperGuardian") is { Supported: true } shaperKey)
+            Add(shaperKey);
+        if (dropElder && items.Find("Metadata/Items/Maps/MapKeyTier16") is { Supported: true } elderKey
+            && items.Mods.ById("MapElderContainsBossAny___") is { } guardian)
+            Add(elderKey, guardian.Roll(ModSection.Implicit, rng));
+
+        void Add(ItemCatalog.BaseType type, ItemMod? guardian = null)
+        {
+            var item = ItemCatalog.Create(type, random: rng);
+            if (guardian is not null) item = item with { Mods = [.. item.Mods, guardian] };
+            drops.Add(new(item with { ItemLevel = (byte)Math.Clamp(Math.Max(type.DropLevel, monster.Level), 1, 100) }, type));
+        }
     }
 
     static readonly string[] VividMemoriesMaps =
