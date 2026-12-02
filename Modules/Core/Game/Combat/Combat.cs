@@ -918,6 +918,8 @@ public static partial class Game
                 {
                     if (life == 0) FortificationOnMeleeKillLocked(player, m, playerStats, ownPenetration);
                     GainValourFromMeleeLocked(player, m, life == 0, at, playerStats);
+                    if (life > 0 && m.Hostile && !m.Invulnerable)
+                        HallowOnMeleeHit(player, m, skill: null, now: at, playerStats);
                     if (GoreShockwaveForHit(player, playerStats) is { } gore)
                         TriggerGoreShockwaveLocked(player, gore, m.Walk.Position(at), at);
                 }
