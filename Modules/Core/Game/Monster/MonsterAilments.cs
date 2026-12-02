@@ -982,6 +982,8 @@ public static partial class Game
         if (effectivePoison.Seconds > 0 && (effectivePoison.Max > 0 || effectivePoison.CriticalMax > 0
             || effectivePoison.AllDamageAgainstVines is not null))
         {
+            if (owned)
+                effectivePoison = RepeatAilment(effectivePoison, Slayer.DamageMore(Player, m.Rarity == MonsterRarity.Unique));
             double poisonScale = 1;
             if (!effectivePoison.FreshTargetIncreaseApplied && poisonStacksBefore == 0
                 && (long)Player(Stat.PoisonOnNonPoisonedEnemiesDamagePlusPct) + Skill(Stat.PoisonOnNonPoisonedEnemiesDamagePlusPct) is long freshPct and not 0)
