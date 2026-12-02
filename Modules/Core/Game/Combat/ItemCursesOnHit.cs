@@ -30,6 +30,9 @@ public static partial class Game
         if (hitStats.GetValueOrDefault(Stat.CurseOnHitPctFlammability) is > 0 and var flammabilityChance
             && RandomRolls.Chance(flammabilityChance, 100, random ?? AreaRng(player)))
             ApplyItemCurseLocked(player, target, "Flammability", 1, now, hitStats);
+        if (hitStats.GetValueOrDefault(Stat.CurseOnHitLevel10VulnerabilityPct) is > 0 and var vulnerabilityChance
+            && RandomRolls.Chance(vulnerabilityChance, 100, random ?? AreaRng(player)))
+            ApplyItemCurseLocked(player, target, "Vulnerability", 10, now, hitStats);
         if (mayTriggerMark && !ItemEffectRules.Enabled)
             TryTriggeredAssassinsMarkLocked(player, target, hitStats.GetValueOrDefault(Stat.CurseOnHitLevelAssassinsMark),
                 now, hitStats, "AssassinsMarkTriggered");
