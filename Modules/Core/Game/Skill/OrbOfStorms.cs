@@ -118,6 +118,7 @@ public static partial class Game
             ShowStormOrbBeam(orb.At, orb.Id, primary.At, primary.Id);
             foreach (var secondary in split)
                 ShowStormOrbBeam(primary.At, primary.Id, secondary.At, secondary.Id);
+            int reach = orb.Radius + orb.SplitRadius;
             uint[] pulseTargets;
             if (orb.Chains > 0 && orb.ChainRadius > 0)
             {
@@ -135,6 +136,7 @@ public static partial class Game
                         if (next.Id == 0) return;
                         seen.Add(next.Id);
                         chainedTargets.Add(next.Id);
+                        reach = Math.Max(reach, (int)Math.Ceiling(Dist(orb.At, next.At)));
                         ShowStormOrbBeam(origin.At, origin.Id, next.At, next.Id);
                         origin = next;
                     }
@@ -142,7 +144,7 @@ public static partial class Game
             }
             else pulseTargets = [primary.Id, .. split.Select(t => t.Id)];
             var struck = new List<uint>();
-            orb.Hit(orb.At, orb.Radius + orb.SplitRadius, pulseTargets, struck.Add);
+            orb.Hit(orb.At, reach, pulseTargets, struck.Add);
             if (--orb.Remaining == 0) { RemoveStormOrb(orb); return; }
             if (orb.Squalls && struck.Count != 0 && stormOrbs.GetValueOrDefault(orb.Caster) == orb
                 && Player.Area.Monsters.GetValueOrDefault(struck[AreaRng(Player).Next(struck.Count)]) is { } target)
