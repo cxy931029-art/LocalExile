@@ -3707,7 +3707,7 @@ public static partial class Game
             code: HitCode(mitigated), angle: HitAngle(here.X - from.X, here.Y - from.Y));
         if (!blocked && meleeHit)
             EnemyFortifyOnHitLocked(player, id, m, a, rolled, player.PlayerMaxLife, MonsterRarity.Normal, now);
-        var hitDebuffs = !blocked && life > 0 ? CollectMonsterHitDebuffs(player, a, m.Effects, player.IncomingHitRandom) : null;
+        var hitDebuffs = !blocked && life > 0 ? CollectMonsterHitDebuffs(player, a, m, player.IncomingHitRandom) : null;
         return new(packet, life, player.PlayerMana, manaBefore, damage, rawDamage, blocked, monsterCritical, recovery, armour, spirit)
         {
             Debuffs = hitDebuffs is { Count: > 0 } ? (id, hitDebuffs) : null,
@@ -3829,8 +3829,11 @@ public static partial class Game
             [Stat.YouAreCursedWithVulnerability] = 1,
         }, 8);
 
-    static IReadOnlyList<MonsterDebuffSpec>? CollectMonsterHitDebuffs(Player player, MonsterAttack attack, MonsterModEffects e, Random random)
+    static IReadOnlyList<MonsterDebuffSpec>? CollectMonsterHitDebuffs(Player player, MonsterAttack attack, SpawnedMonster source, Random random)
     {
+        var e = source.Effects;
+        int randomHexes = e[Stat.ApplyXRandomCursesOnHit];
+        int petrification = Math.Max(e[Stat.ApplyPetrificationForXSecondsOnHit], e[Stat.MapMonstersPetrificationForXSecondsOnHit]);
         var baseDebuffs = attack.Debuffs;
         var hitDebuffs = attack.HitDebuffs;
         bool crush = e[Stat.ChanceToCrushOnHitPct] is int cc and > 0
@@ -3844,13 +3847,16 @@ public static partial class Game
         bool wither = GameServer.Core.World.RandomRolls.Chance(e[Stat.WitheredOnHitFor2SecondsPctChance], 100, random);
         bool temporalChains = GameServer.Core.World.RandomRolls.Chance(e[Stat.CurseOnHitPctTemporalChains], 100, random);
         bool vulnerability = GameServer.Core.World.RandomRolls.Chance(e[Stat.CurseOnHitPctVulnerability], 100, random);
-        if (!crush && !wither && !vulnerability && !temporalChains && fireExp >= 0 && coldExp >= 0 && lightExp >= 0)
+        if (!crush && !wither && !vulnerability && !temporalChains && randomHexes <= 0 && petrification <= 0
+            && fireExp >= 0 && coldExp >= 0 && lightExp >= 0)
         {
             if (hitDebuffs.Count == 0) return baseDebuffs.Count > 0 ? baseDebuffs : null;
             if (baseDebuffs.Count == 0) return hitDebuffs;
         }
         List<MonsterDebuffSpec> list = [.. baseDebuffs, .. hitDebuffs];
         if (vulnerability) list.Add(MonsterVulnerabilityOnHit);
+        if (randomHexes > 0) list.AddRange(MapStrongboxes.RollEnemyHexes(player, source.Level, randomHexes, random));
+        if (petrification > 0) list.Add(new(PetrifiedBuff, PetrifiedFreezeStats, petrification));
         if (crush) list.Add(new(CrushedBuffRow, PlayerCrushedDebuffStats, CrushSeconds));
         if (wither) list.Add(new(WitheredBuffRow, new Dictionary<uint, int> { [Stat.ChaosDamageTakenPlusPct] = 6 }, 2));
         if (temporalChains)
