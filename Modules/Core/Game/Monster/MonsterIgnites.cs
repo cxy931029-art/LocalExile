@@ -425,6 +425,32 @@ public static partial class Game
             await Send(player, packets[i], i < packets.Count - 1 ? null : "0x01c1 " + log);
     }
 
+    public static void SpreadIgniteOnKill(KillContext kill)
+    {
+        var player = kill.Player;
+        if (!CurrentGameWork || !kill.PlayerKill || player.Closed || player.LeavingArea || player.PlayerLife == 0
+            || SourceStat(player, Stat.IgniteXNearbyEnemiesFor4SOnKillingIgnitedEnemy) <= 0) return;
+        double now = ProjectileWorldTime(player);
+        var ignites = kill.Monster.Ignites;
+        double damage = Math.Max(ignites.StrongestDamagePerSecond(now), ignites.KillingDamagePerSecond);
+        if (damage <= 0) return;
+        const int radius = 20;
+        foreach (var (id, enemy) in player.Area.MonstersNear(kill.At, radius))
+        {
+            if (enemy is not { Hostile: true, Life: > 0, Dead: false, Invulnerable: false, EntranceGrace: false }
+                || Dist(enemy.Walk.Position(now), kill.At) > radius
+                || enemy.Effects[Stat.ImmuneToIgnite] != 0 || enemy.Effects[Stat.CannotBeIgnited] != 0) continue;
+            int avoid = MonsterIgniteAvoidance(enemy.Effects);
+            if (avoid > 0 && RandomRolls.Chance(avoid, 100, AreaRng(player))) continue;
+            double seconds = Ailments.IgniteDurationSeconds * MonsterIgnites.SelfDuration(key => enemy.Effects[key]);
+            if (!enemy.Ignites.Add(now, damage, seconds)) continue;
+            player.Area.ActiveIgniteMonsters.Add(id);
+            player.Area.RecentlyIgnitedMonsters.Add(id);
+            InflictedLocked(player, enemy, AilmentType.Ignite, now + seconds / enemy.RecipientDebuffRate);
+            ShowDotBuffLocked(player, id, enemy.Ignites, IgnitedBuffRow, now);
+        }
+    }
+
     // One tick of the ignited monsters (the area's monster damage over time): the strongest ignite's fire damage through the monster's
     // resistance and damage taken (MonsterDotTaken), the buff off when the last ignite ends, and kills, as Righteous
     // Fire's burn (BurnAround) commits them. They burn on while the player is dead (the kill then gives no experience,
