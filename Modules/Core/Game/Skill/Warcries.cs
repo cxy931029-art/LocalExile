@@ -95,7 +95,10 @@ public static partial class Game
         return values;
     }
 
-    sealed record WarcryGrant(GameArea Area, ushort Row, uint Source, double Until, (uint Key, int Value)[] Values, long Strength = 0);
+    sealed record WarcryGrant(GameArea Area, ushort Row, uint Source, double Until, (uint Key, int Value)[] Values, long Strength = 0)
+    {
+        public double ContinuousSince { get; init; }
+    }
     static readonly Store<Player, List<WarcryGrant>> WarcryGrants = new();
     static readonly RuleTable<SpawnedMonster, List<WarcryGrant>> MinionWarcryGrants = new();
 
@@ -118,9 +121,32 @@ public static partial class Game
         }
         if (grants is null) return;
         AddWarcryStats(grants, area, now, stats);
+        AddEscalation(grants, area, now, stats);
         foreach (var grant in grants)
             if (grant.Row is VengefulCryBuffRow or EnduringCryBuffRow && grant.Area == area && grant.Until > now)
                 StatsChangeIn(grant.Until - now);
+    }
+
+    static void AddEscalation(List<WarcryGrant> grants, GameArea area, double now, Dictionary<uint, int> stats)
+    {
+        int perSecond = stats.GetValueOrDefault(Stat.MeleeDamagePlusPctPerSecondOfWarcryAffectingYou);
+        if (perSecond <= 0) return;
+        double since = now, until = now;
+        foreach (var grant in grants)
+        {
+            if (grant.Area != area || grant.Until <= now) continue;
+            since = Math.Min(since, grant.ContinuousSince);
+            until = Math.Max(until, grant.Until);
+        }
+        if (until <= now) return;
+
+        double elapsed = Math.Clamp(now - since, 0, 60);
+        int seconds = (int)elapsed;
+        int bonus = (int)Math.Min(60L, (long)perSecond * seconds);
+        const uint meleeDamage = Stat.MeleeDamagePlusPct;
+        if (bonus > 0)
+            stats[meleeDamage] = ActorScale.Add(meleeDamage, stats.GetValueOrDefault(meleeDamage), bonus);
+        StatsChangeIn(bonus < 60 ? Math.Min(until - now, seconds + 1 - elapsed) : until - now);
     }
 
     static void AddWarcryStats(List<WarcryGrant> grants, GameArea area, double now, Dictionary<uint, int> stats)
@@ -149,8 +175,11 @@ public static partial class Game
 
     static void ReceiveWarcry(GameArea area, uint entity, List<WarcryGrant> grants, WarcryGrant gift, double now)
     {
+        double since = now;
+        foreach (var grant in grants)
+            if (grant.Area == area && grant.Until > now) since = Math.Min(since, grant.ContinuousSince);
         grants.RemoveAll(g => g.Until <= now || g.Row == gift.Row && g.Source == gift.Source);
-        grants.Add(gift);
+        grants.Add(gift with { ContinuousSince = since });
         double seconds = gift.Until - now;
         if (gift.Row == VengefulCryBuffRow)
         {
@@ -169,14 +198,15 @@ public static partial class Game
             : null;
 
     // The caster retains their own Enduring Cry through a transfer. A nearby ally's buff belongs to the area.
-    static (double Remaining, int Regeneration) CarryEnduringCry(Player player, double now) =>
-        ActiveSelfEnduringCry(player, now) is { } grant ? (grant.Until - now, grant.Values[0].Value) : default;
+    static (double Remaining, int Regeneration, double Elapsed) CarryEnduringCry(Player player, double now) =>
+        ActiveSelfEnduringCry(player, now) is { } grant
+            ? (grant.Until - now, grant.Values[0].Value, Math.Clamp(now - grant.ContinuousSince, 0, 60)) : default;
 
-    static void RestoreEnduringCry(Player player, double now, (double Remaining, int Regeneration) carry)
+    static void RestoreEnduringCry(Player player, double now, (double Remaining, int Regeneration, double Elapsed) carry)
     {
         if (carry.Remaining <= 0 || carry.Regeneration <= 0) return;
         var gift = new WarcryGrant(player.Area, EnduringCryBuffRow, player.Id, now + carry.Remaining,
-            [(Stat.LifeRegenerationRatePerMinutePct, carry.Regeneration)]);
+            [(Stat.LifeRegenerationRatePerMinutePct, carry.Regeneration)]) { ContinuousSince = now - carry.Elapsed };
         WarcryGrants.GetOrCreateValue(player).Add(gift);
         MarkPlayerStats(player, PlayerStatStep.Sources);
     }
