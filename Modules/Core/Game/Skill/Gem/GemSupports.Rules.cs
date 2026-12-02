@@ -231,6 +231,12 @@ public static partial class Game
             + GemQualityBonus(player, selected.Place.Gem);
         var own = SkillsFor(player).EffectStats(selected.Effect, level, quality).ToDictionary(kv => kv.Item1, kv => kv.Item2);
         ApplySupportStats(player, own, supports);
+        if (own.GetValueOrDefault(Stat.SupportVertexManaCostPlusPctFinal) == 0
+            && local.GetValueOrDefault(Stat.LocalDisplaySocketedGemsManaCostMinusPct) is var manaLess and not 0)
+            own[Stat.SupportVertexManaCostPlusPctFinal] = ActorScale.Saturate(-(long)manaLess);
+        if (gemSkills.IsMovement(selected.Effect)
+            && local.GetValueOrDefault(Stat.LocalDisplaySocketedMovementSkillsHaveNoManaCost) != 0)
+            own[Stat.NoManaCost] = 1;
         ApplySocketedGolemEquipment(player, selected.Effect, host, local, own);
         AddIntensityBaseStats(player, selected.Effect, own);
         if (CrueltySupportedStat is var crueltyFlag && own.GetValueOrDefault(crueltyFlag) != 0

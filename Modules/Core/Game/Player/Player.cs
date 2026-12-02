@@ -620,7 +620,8 @@ public static partial class Game
                 cost = 0;
                 lifeBasis = 0;
             }
-            else if (ManaRecoveryRules.LifeCostSplitPct(Read, skills.IsAttack(effect)) is int split and > 0
+            else if (Own(Stat.NoManaCost) == 0
+                && ManaRecoveryRules.LifeCostSplitPct(Read, skills.IsAttack(effect)) is int split and > 0
                 && (own.TryGetValue(Stat.ManaCost, out int baseMana)
                     || (Own(Stat.BaseManaCostPct) > 0 && (baseMana = Read(Stat.BaseManaCost)) > 0)))
             {
@@ -633,7 +634,7 @@ public static partial class Game
             else
             {
                 lifeBasis = (int)Math.Min(cost, int.MaxValue);
-                if (player.PetrifiedBlood.Active && Read(ItemChargeCosts.ManaEfficiency) != 0
+                if (Own(Stat.NoManaCost) == 0 && player.PetrifiedBlood.Active && Read(ItemChargeCosts.ManaEfficiency) != 0
                     && (own.TryGetValue(Stat.ManaCost, out int unsplitBase) || Own(Stat.BaseManaCostPct) > 0))
                 {
                     if (Own(Stat.ManaweaveCostEqualsPctUnreservedMana) > 0 || Own(Stat.FrostmageCostEqualsPctReservedMana) > 0
