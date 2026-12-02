@@ -27,6 +27,7 @@ public static partial class Game
         public int EnemyHits;
         public int IntervalMilliseconds;
         public double NextPeriodicReady;
+        public readonly Dictionary<int, double> Used = [];
     }
 
     static readonly RuleTable<Player, RetaliationState> RetaliationStates = new();
@@ -65,6 +66,38 @@ public static partial class Game
         if (now < state.NextPeriodicReady) return;
         state.NextPeriodicReady += (1 + Math.Floor((now - state.NextPeriodicReady) / seconds)) * seconds;
         OpenRetaliationWindows(player, blocked: true, now);
+    }
+
+    static void RecordRetaliationUseLocked(Player player, int effect, double now)
+    {
+        player.RecentEvents.Record(StatConditions.UsedRetaliation, now);
+        RetaliationStates.GetOrCreateValue(player).Used[effect] = now;
+        var stats = PlayerStatValues(player);
+        if (stats.GetValueOrDefault(Stat.ArmourPlusPctPerRetaliationUsedInPast10Seconds) != 0
+            || stats.GetValueOrDefault(Stat.TrackNumberOfRetaliationSkillsUsedInPast10Seconds) != 0)
+            MarkPlayerStats(player, PlayerStatStep.Sources);
+    }
+
+    static void AddRecentRetaliationArmour(Player player, Dictionary<uint, int> stats)
+    {
+        int perSkill = stats.GetValueOrDefault(Stat.ArmourPlusPctPerRetaliationUsedInPast10Seconds);
+        if (perSkill == 0 && stats.GetValueOrDefault(Stat.TrackNumberOfRetaliationSkillsUsedInPast10Seconds) == 0) return;
+        if (player.PlayerLife == 0 || !RetaliationStates.TryGetValue(player, out var state)) return;
+        double now = AreaTime(player), next = double.PositiveInfinity;
+        int count = 0;
+        foreach (double used in state.Used.Values)
+        {
+            double expires = used + 10;
+            if (expires <= now) continue;
+            count++;
+            next = Math.Min(next, expires);
+        }
+        if (count == 0) return;
+        StatsChangeAt(next, () => AreaTime(player));
+        stats[Stat.NumUniqueRetaliationSkillsUsedInPast10Seconds] = count;
+        if (perSkill != 0)
+            stats[Stat.PhysicalDamageReductionRatingPlusPct] = ActorScale.Saturate(
+                (long)stats.GetValueOrDefault(Stat.PhysicalDamageReductionRatingPlusPct) + (long)count * perSkill);
     }
 
     // The invisible BuffDefinitions rows unlock the native skill buttons for the same window the server validates.

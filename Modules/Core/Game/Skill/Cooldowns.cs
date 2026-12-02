@@ -439,7 +439,7 @@ public static partial class Game
             {
                 if (!retainRetaliationUse) SpendRetaliationWindow(player, spent);
                 if (payer is null || paid is not null)
-                    player.RecentEvents.Record(StatConditions.UsedRetaliation, AreaTime(player));
+                    RecordRetaliationUseLocked(player, effect, AreaTime(player));
             }
             // Snapshot the charges still held after paying any cooldown bypass. A later charge gain or expiry
             // must not change the attack already admitted by this ticket.
