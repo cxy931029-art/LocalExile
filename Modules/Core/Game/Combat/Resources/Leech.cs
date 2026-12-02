@@ -221,13 +221,19 @@ public static partial class Game
     }
 
     static void LeechFromMinionDamageLocked(Player player, SpawnedMonster target, int damage, double now,
-        IReadOnlyDictionary<uint, int>? ownerStats)
+        IReadOnlyDictionary<uint, int>? ownerStats, bool zombieHit)
     {
         if (damage <= 0 || player.PlayerLife == 0 || target.Effects[Stat.CannotHaveLifeLeechedFrom] != 0
             || target.Effects[Stat.MapMonstersCannotBeLeechedFrom] != 0) return;
         ownerStats ??= CharacterPlayerStats(player);
-        int rate = ownerStats.GetValueOrDefault(Stat.LifeLeechFromMinionDamagePct);
-        LeechFromOwnedDamageLocked(player, target, damage * (rate / 100d), now);
+        double rate = ownerStats.GetValueOrDefault(Stat.LifeLeechFromMinionDamagePct) / 100d;
+        if (zombieHit)
+        {
+            var current = CharacterPlayerStats(player);
+            if (current.GetValueOrDefault(Stat.Strength) >= 1000)
+                rate += current.GetValueOrDefault(Stat.ZombieDamageLeechedAsLifeToYouPermyriadIfOver1000Strength) / 10_000d;
+        }
+        LeechFromOwnedDamageLocked(player, target, damage * rate, now);
     }
 
     static void LeechFromTotemHitLocked(Player player, SpawnedMonster target, int damage, double now,
