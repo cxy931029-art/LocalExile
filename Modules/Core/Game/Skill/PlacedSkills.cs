@@ -383,7 +383,20 @@ public static partial class Game
     {
         if (SupportedHitInputsFor(player, skill, weapon: weapon, capturedGem: gem) is not { } inputs) return null;
         inputs = inputs with { Caster = TotemCasterStats(inputs.Caster) };
-        if (IsPyroclastMine(SkillsFor(player).EffectId(gem.Effect)))
+        string? effect = SkillsFor(player).EffectId(gem.Effect);
+        if (effect == "FireTrap" && !PlacedKind(gem).Mine)
+        {
+            // The initial blast reads the owner's current Righteous Fire multiplier at release.
+            var capturedGet = inputs.Get;
+            var stats = new Dictionary<uint, int>(inputs.FrozenStats);
+            stats.Remove(Stat.RighteousFireSpellDamagePlusPctFinal);
+            inputs = inputs with
+            {
+                FrozenStats = stats,
+                Get = key => key == Stat.RighteousFireSpellDamagePlusPctFinal ? 0 : capturedGet(key),
+            };
+        }
+        if (IsPyroclastMine(effect))
             inputs = inputs with { Projectile = false };
         int recentArea = inputs.Area && PlacedKind(gem).Mine
             ? inputs.Get(Stat.MineAreaDamagePlusPctIfDetonatedMineRecently) : 0;
@@ -1127,7 +1140,7 @@ public static partial class Game
                 aim = PlacedProjectileAim(placed.At, ownerAt, [enemy.Walk.Position(now)], AreaRng(player));
             else
                 aim = PlacedProjectileAim(placed.At, ownerAt, player.Area.MonstersNear(placed.At, 60)
-                    .Where(m => m.Value is { Hostile: true, Dead: false, Life: > 0 }).Select(m => m.Value.Walk.Position(now)), AreaRng(player));
+                    .Where(m => ArcProxyTarget(player, m.Key, m.Value)).Select(m => m.Value.Walk.Position(now)), AreaRng(player));
         }
         else if (rainSkill)
         {
@@ -1417,7 +1430,7 @@ public static partial class Game
                 using var distillerScope = PlacedDistillers.TryGetValue(placed, out var distiller) ? new MasterDistillerScope(distiller) : null;
                 var captured = inventionArea == 0 ? null : AreaGem(SupportedSkill(player, placed.Skill));
                 var use = CaptureGemProjectile(player, session, placed.Skill, payload, shot, critical, trapHand, (ushort)placed.Id,
-                    from: at, capturedSkill: captured);
+                    from: at, capturedSkill: captured, placedMine: placed.Mine);
                 if (spectralTrap) use = use with { ReturnAnchor = null, ReturnPoint = use.Origin };
                 if (placed.Mine && placed.Chain > 0)
                 {
@@ -1435,7 +1448,7 @@ public static partial class Game
                 if (pyroclast) use = PyroclastMortars(player, placed, use);
                 // The rig's flight clip is what shows art that has no default animation (Spark's sparks).
                 var offense = ((ProjectileOffense)use.Payload!).ScaleDamage(releaseMore);
-                return use with { Payload = offense with { ClientPredicted = false, FromTrapOrMine = true, FromMine = placed.Mine,
+                return use with { Payload = offense with { ClientPredicted = false,
                     Penetration = WithPlacedPenetration(offense.Penetration,
                         offense.ActualCaster ?? CharacterPlayerStats(player), offense.SkillStats, placed.Mine),
                     Presentation = WithProjectileClips(offense.Presentation, SkillsFor(player).Clips(use.Profile.Id),
@@ -1491,6 +1504,8 @@ public static partial class Game
         double ailmentMore = skitterMore * (ailmentDamageMore ?? damageMore);
         bool spell = offenseSnapshot?.Spell ?? spellDamage;
         string? effect = SkillsFor(player).EffectId(placed.Effect);
+        if (placed.Offense is not null && spell && effect == "FireTrap" && !placed.Mine)
+            hitMore *= Math.Max(0, 1 + owner.GetValueOrDefault(Stat.RighteousFireSpellDamagePlusPctFinal) / 100d);
         var hitRolls = HitRollsFor(owner).ForSkill(placed.Own.GetValueOrDefault, spell,
             elementalSkill: IsElementalSkill(player, placed.Effect), effectId: effect).ForWeapon(offenseSnapshot?.WeaponLocal);
         bool attack = SkillsFor(player).IsAttack(placed.Effect);
@@ -1513,8 +1528,9 @@ public static partial class Game
             ? CriticalChances(ActorScale.Saturate((long)extraCriticalIncrease + shockedIncrease)) : default;
         int multiplier = currentSkill ? SupportedCriticalMultiplier(player, placed.Skill) : 100;
         var criticalRoll = currentSkill ? sharedCritical ?? new SkillCriticalRoll(CriticalExtraRollsFor(player, owner, placed.Own)) : null;
-        bool Critical(uint id, SpawnedMonster monster)
+        bool Critical(uint id, SpawnedMonster monster, out bool twiceCritical)
         {
+            twiceCritical = false;
             if (!currentSkill) return false;
             var chances = shockedIncrease != 0 && AilmentOn(monster, AilmentType.Shock, now) ? shockedCritical : normalCritical;
             int chance = TargetStateCriticalChance(player, monster,
@@ -1522,7 +1538,7 @@ public static partial class Game
                     applyTargetStateFactors: false),
                 owner, placed.Own, spell, includeFullLifeIncrease: true, at: now, targetId: id,
                 melee: !spell && SkillsFor(player).IsMelee(placed.Effect));
-            return RollCriticalStrike(player, chance, placed.Own, attack, criticalRoll, owner);
+            return RollCriticalStrike(player, chance, out twiceCritical, placed.Own, attack, criticalRoll, owner, forced: !spell);
         }
         bool hexblast = hexblastTarget.HasValue;
         bool shockConduit = ConsumesConduitShock(effect);
@@ -1607,7 +1623,7 @@ public static partial class Game
                 rolled = rolled.Scale(Math.Max(0, 1 + GolemStat(placed.Own, Stat.HexblastHitDamagePlusPctFinalIfHexed) / 100d));
             DamagePacket mitigated;
             int damage;
-            bool critical = Critical(id, m);
+            bool critical = Critical(id, m, out bool twiceCritical);
             rolled = hitRolls.Against(m, now).ForCriticalStrike(critical, owner, placed.Own).ApplyDamageMultiplier(rolled, AreaRng(player));
             HitTakenRules takenRules;
             if (resolveHit)
@@ -1632,7 +1648,8 @@ public static partial class Game
                 takenRules = new(BearTrapDamageTaken(m, now), 0, false, overwhelmPhys);
             }
             int sourceMultiplier = StunnedTargetCriticalMultiplier(m, multiplier, owner, placed.Own, now);
-            int hitMultiplier = critical ? CriticalMultiplierOn(m, sourceMultiplier, now, owner, placed.Own) : 100;
+            int ordinaryMultiplier = critical ? CriticalMultiplierOn(m, sourceMultiplier, now, owner, placed.Own) : 100;
+            int hitMultiplier = BifurcatedCriticalMultiplier(ordinaryMultiplier, twiceCritical);
             if (critical) damage = DamageModel.CriticalDamage(damage, hitMultiplier);
             int chaosDamage = MonsterHitChaosDamage(m, mitigated, spell, now, damage, takenRules);
             if (placed.Mine && placed.Own.GetValueOrDefault(Stat.DamageCannotBeReflectedOrLeechIfUsedByOtherObject) == 0)
@@ -1650,6 +1667,9 @@ public static partial class Game
             var cull = fireTrap ? Cull.Of(null, placed.Own, critical, spell) with { RecoverLifePct = 0 } : default;
             if (ApplyTypedMonsterHitLocked(player, m, damage, chaosDamage, allyAt: centre, cull: cull, critical: fireTrap && critical) is not { } hit) continue;
             if (bloodDebuff is not null) ApplyBloodSpellLocked(player.Area, id, m, bloodDebuff, now);
+            if (ElementalOverloadCritLocked(player, placed.Skill, SkillsFor(player).EffectId(placed.Effect), owner, critical)
+                is { } overload)
+                ProjectilesFor(player).Packet(overload);
             onHit?.Invoke(id);
             if (hit.Life == 0)
                 ReflectKillingBlowImpalesLocked(player, m, killingBlowImpale, now, playerStats, playerKill: false);
@@ -1663,7 +1683,7 @@ public static partial class Game
                 PlacedChance = ActorScale.Saturate((long)playerStats.GetValueOrDefault(Stat.TrapsAndMinesPctChanceToPoison)
                     + placed.Own.GetValueOrDefault(Stat.TrapsAndMinesPctChanceToPoison)),
             };
-            AilmentsOnHitLocked(player, id, m, mitigated, spell, critical, hitMultiplier, playerStats, placed.Own, now,
+            AilmentsOnHitLocked(player, id, m, mitigated, spell, critical, ordinaryMultiplier, playerStats, placed.Own, now,
                 AreaRng(player), attackGains: default, projectileDamage: false, projectileFreezeChance: 0,
                 sourceEffect: placed.Effect, poison: poison, sourceSkill: placed.Skill,
                 blind: BlindHitInput.Capture(playerStats, placed.Own, offenseSnapshot?.WeaponLocal),
@@ -1716,6 +1736,9 @@ public static partial class Game
                 .Aggregate(DamageStats.ElementalMore(Get(Stat.CombinedElementalDamagePlusPctFinal)),
                     (factor, n) => factor * Math.Max(0, 1 + Get(Stat.Of(n)) / 100d));
             groundMore *= Math.Max(0, 1 + GolemStat(placed.Own, Stat.UniqueRingSupportEffectDamagePlusPctFinal) / 100d);
+            foreach (uint stat in FireGroundMore)
+                groundMore *= Math.Max(0, 1 + GolemStat(placed.Own, stat) / 100d);
+            groundMore *= Math.Max(0, 1 + Get(Stat.SupportTrapAndMineDamagePlusPctFinal) / 100d);
             if (fireTrap) groundMore *= LifetapDamageOverTimeMore(player, now, placed.Own.GetValueOrDefault);
             double dps = Get(Stat.BaseFireDamageToDealPerMinute) / 60d * Math.Max(0, 1 + increased / 100d)
                 * Math.Max(0, 1 + (Get(Stat.DotMultiplierPlus) + Get(Stat.FireDotMultiplierPlus)) / 100d) * groundMore * skitterMore * damageMore
@@ -1734,17 +1757,20 @@ public static partial class Game
 
     // Charged Traps: a trap an enemy set off may grant a Frenzy and a Power Charge. Charged Mines: so may a mine
     // detonated with an enemy in its target range (the 60 cells its skill aims within).
-    static void PlacedChargesLocked(Player player, PlacedSkills.Placed placed, bool enemyTriggered, double now)
+    static void PlacedChargesLocked(Player player, PlacedSkills.Placed placed, bool enemyTriggered)
     {
-        if (placed.Mine ? !player.Area.MonstersNear(placed.At, 60).Any(m => m.Value is { Hostile: true, Dead: false, Life: > 0 }
-                && Dist(m.Value.Walk.Position(now), placed.At) <= 60) : !enemyTriggered) return;
+        if (!enemyTriggered) return;
+        var character = CharacterPlayerStats(player);
         foreach (var (type, stat) in new[] {
             (ChargeType.Frenzy, placed.Mine ? Stat.Of("%_chance_to_gain_frenzy_charge_on_mine_detonated_targeting_an_enemy")
                 : Stat.Of("%_chance_to_gain_frenzy_charge_on_trap_triggered_by_an_enemy")),
             (ChargeType.Power, placed.Mine ? Stat.Of("%_chance_to_gain_power_charge_on_mine_detonated_targeting_an_enemy")
                 : Stat.Of("%_chance_to_gain_power_charge_on_trap_triggered_by_an_enemy")) })
-            if (GolemStat(placed.Own, stat) is > 0 and var chance && AreaRng(player).Next(100) < chance)
+        {
+            long chance = (long)GolemStat(placed.Own, stat) + GolemStat(character, stat);
+            if (chance > 0 && AreaRng(player).Next(100) < chance)
                 ChargesOf(player).Enqueue(new ChargeEvent.Grant(type, 1, placed.Mine ? "Charged Mines" : "Charged Traps"));
+        }
     }
 
     static void PlacedGroundRecordsLocked(Player player, double now, WorldRecordBuilder bytes)
@@ -1854,6 +1880,11 @@ public static partial class Game
                         : player.Area.MonstersNear(placed.At, placed.TriggerRadius).Any(m => ArcProxyTarget(player, m.Key, m.Value)
                             && Dist(m.Value.Walk.Position(now), placed.At) <= placed.TriggerRadius));
                     if (!skitter && !nearby && !expired && now < placed.DetonateAt) continue;
+                    bool enemyForCharges = placed.Mine
+                        ? GolemStat(placed.Own, Stat.SupportLocusMineMinesAlwaysTargetYourLocation) == 0
+                            && player.Area.MonstersNear(placed.At, 60).Any(m => ArcProxyTarget(player, m.Key, m.Value)
+                                && Dist(m.Value.Walk.Position(now), placed.At) <= 60)
+                        : nearby;
                     // Scheduling, an unarmed mine, a retired placement and a Skitterbot's detonation are not a
                     // player detonation. Record only this accepted player-chain trigger, even without a hit target.
                     bool chainDetonation = placed.Mine && !skitter;
@@ -1894,7 +1925,7 @@ public static partial class Game
                         TriggerSmokeMine(player, PrepareInventionRelease(placed, now, bytes, out _, out _), now, bytes);
                     else if (conversion) TriggerConversionTrap(player, placed, trigger, now, bytes);
                     else PlacedDamageLocked(player, placed, now, trigger, bytes);
-                    PlacedChargesLocked(player, placed, nearby, now);
+                    PlacedChargesLocked(player, placed, enemyForCharges);
                     // A repeated mine release keeps the original chain position and does not roll again.
                     if (chainDetonation && RandomRolls.Chance(
                         PlayerStatValues(player).GetValueOrDefault(Stat.MinePctChanceToDetonateTwice), 100, AreaRng(player)))
@@ -1903,7 +1934,7 @@ public static partial class Game
                         if (effect == SmokeMineEffect)
                             TriggerSmokeMine(player, PrepareInventionRelease(placed, now, bytes, out _, out _), now, bytes);
                         else PlacedDamageLocked(player, placed, now, trigger, bytes);
-                        PlacedChargesLocked(player, placed, nearby, now);
+                        PlacedChargesLocked(player, placed, enemyForCharges);
                     }
                     if (ownerStats is not null)
                     {

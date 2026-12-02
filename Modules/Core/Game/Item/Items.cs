@@ -914,9 +914,7 @@ public static partial class Game
         bool canRecover, copyLife;
         FlaskRecovery.Use r;
         ResourceEffectsState recoveryOwner;
-        int adjacentEffect = AdjacentTinctureFlaskEffect(player, (byte)slot, Get, AreaTime(player));
-        Func<uint, int> flaskCharacter = adjacentEffect == 0 ? Get
-            : stat => stat == Stat.FlaskEffectPlusPct ? Get(stat) + adjacentEffect : Get(stat);
+        var flaskCharacter = WithFlaskSlotEffect(player, (byte)slot, flask.Item, Get);
         double finalMultiplier = MapFlaskEffectMultiplier(player);
         recoveryOwner = ResourceEffectsOf(player);
         r = FlaskRecovery.For(use, flask.Item, local,
@@ -1254,6 +1252,8 @@ public static partial class Game
 
     static bool AutoEquipRequirementsMetLocked(Player player, ItemCatalog catalog, Item item, ItemCatalog.BaseType type)
     {
+        if (IncompatibleWithChaosInoculation(item, catalog.Mods) && PlayerStat(player, Stat.KeystoneChaosInoculation) != 0)
+            return false;
         int reqLevel = ItemModStats.LevelRequirement(item, type.DropLevel, catalog.Mods);
         var (rawStr, rawDex, rawInt) = ItemModStats.AttributeRequirements(catalog, item, type);
         int reqPct = AttributeRequirementsPct(player);
@@ -2234,6 +2234,8 @@ public static partial class Game
         if (targetTab is null && targetRow == PlayerInventories.Flask)
             await ReconcileTincturesAfterFlaskBarChange(player);
         await CheckCraftingAchievements(player, type!.Id, target.Item, identified.Item);
+        if (type.Id == CurrencyEffects.ChromaticOrb)
+            await AdvanceAchievementCounter(player, "DeepwaterCraftingChromatic1_1");
         if (type.Id == CurrencyEffects.FacetorsLens)
             await CheckGemLevelAchievements(player, identified.Item, ItemsFor(player).GemLevel(identified.Item));
         Console.WriteLine($"[gateway] {player.Connection.Remote} <= 0x0071 {type!.Name} ({used.Id}) on item {target.Id}: " + (type.Id == CurrencyEffects.SacredOrb ? $"defence base roll {target.Item.DefenceBaseRoll} -> {identified.Item.DefenceBaseRoll}"
@@ -2440,6 +2442,7 @@ public static partial class Game
         {
             await SendPassiveJewelStats(player);
             if (spentClusterRemoval) await SendPassives(player);
+            await CheckRadiusJewelAchievement(player, done.Placed.Item);
         }
         await GameEvents.RunInventoryChanged(player, done.Row);
     }
@@ -2566,6 +2569,7 @@ public static partial class Game
         {
             await SendPassiveJewelStats(player);
             if (spentClusterRemoval) await SendPassives(player);
+            await CheckRadiusJewelAchievement(player, done.Placed.Item);
         }
         await GameEvents.RunInventoryChanged(player, done.Row);
     }

@@ -823,7 +823,7 @@ public static partial class Game
                 }, seconds));
     }
 
-    internal static bool TryConsumeHallowingFlameLocked(Player attacker, SpawnedMonster m,
+    internal static bool AddHallowingFlameDamageLocked(Player attacker, SpawnedMonster m,
         ref DamagePacket rolled, double now)
     {
         if (m.HallowingFlameUntil <= now || m.Invulnerable) return false;
@@ -832,10 +832,14 @@ public static partial class Game
         double flameFire = flamePhys * m.HallowingFlamePct / 100.0;
         if (flameFire <= 0) return false;
         rolled = rolled.Add(DamageType.Fire, new(flameFire, flameFire));
+        return true;
+    }
+
+    static void ConsumeHallowingFlameLocked(Player attacker, SpawnedMonster m)
+    {
         m.HallowingFlameUntil = 0;
         HallowingFlameOwners.Remove(m);
         if (m.ObjectId != 0) attacker.Area.Buffs.Clear(m.ObjectId, HallowingFlameBuffRow, 0);
-        return true;
     }
 
     // Excommunicate Support: melee hits excommunicate the enemy for its listed duration; an excommunicated monster's
@@ -856,11 +860,15 @@ public static partial class Game
         int mana = Get(Stat.KillingBlowConsumesCorpseRestoreXMana);
         if (life > 0 && player.PlayerLife > 0 && !LifeRecovery.NonLeechBlocked(Get))
             player.PlayerLife = (uint)Math.Min(player.PlayerMaxLife, (long)player.PlayerLife + life);
-        if (mana > 0 && player.PlayerLife > 0)
+        if (mana > 0 && player.PlayerLife > 0 && !ManaRecoveryBlocked(player, ProjectileWorldTime(player)))
             player.PlayerMana = (uint)Math.Min(UnreservedMana(player), (long)player.PlayerMana + mana);
         // A shattered or already consumed corpse has nothing left to consume; its life/mana still recovered above, as
         // before, but the kill sends no removal for an object that is already gone.
-        if ((life > 0 || mana > 0) && !corpse.Ailments.Shattered && IsCorpse(corpse)) corpse.DevourCorpse = true;
+        if ((life > 0 || mana > 0) && !corpse.Ailments.Shattered && IsCorpse(corpse))
+        {
+            corpse.DevourCorpse = true;
+            corpse.DevourSoulChancePerPower = Get(Stat.KillingBlowConsumesCorpseChanceToGainSoulPerPowerPermillage);
+        }
     }
 
     // FireBeam's duration slot (0x1419ea070) uses base cast time / cast speed, including fractional milliseconds.
@@ -1476,7 +1484,8 @@ public static partial class Game
             wieldingBow: inputs.WieldingBow, wieldingWand: inputs.WieldingWand, retaliation: inputs.Attack && inputs.Types.Contains(120),
             secondary: inputs.Secondary, additionalIncreased: additionalIncreased + inputs.WeaponIncreased,
             additional: inputs.WeaponTypedIncreases, trackPhysicalOrigin: inputs.Melee && !inputs.Secondary
-                && inputs.Get(Stat.SupportBloodlustMeleePhysicalDamagePlusPctFinalVsBleedingEnemies) != 0);
+                && inputs.Get(Stat.SupportBloodlustMeleePhysicalDamagePlusPctFinalVsBleedingEnemies) != 0,
+            typedMore: inputs.Types.Contains(101) ? types => CombatFocusMore(types, inputs.Get) : null);
         if (inputs.Attack) hit = GameEvents.WithAttackHit(Volatility.Apply(RageStats.ApplyAttack(hit, inputs.Get), inputs.Get), inputs.Get);
         if (inputs.Melee && !inputs.Secondary)
         {
@@ -1524,6 +1533,7 @@ public static partial class Game
         {
             WeaponStats = inputs.WeaponStats,
             Dead = inputs.Dead,
+            Prismatic = inputs.Types.Contains(101),
             AllDamageWithTriggeredSpell = inputs.ApplyTriggeredSpellPoison && inputs.Get(Stat.TriggeredSpellsAllDamageCanPoison) != 0,
         };
     public static AttackAccuracyProfile SupportedAccuracy(Player player, ushort skillId) =>
@@ -1554,7 +1564,8 @@ public static partial class Game
             release, extraIncrease, weaponCritical, extraBaseCrit, null);
 
     static int SupportedCriticalChanceFor(Player player, SupportedGem gem, bool release, long extraIncrease,
-        int? weaponCritical, int extraBaseCrit, IReadOnlyDictionary<uint, int>? caster)
+        int? weaponCritical, int extraBaseCrit, IReadOnlyDictionary<uint, int>? caster,
+        Action<Func<long, int>>? captureAttackChance = null)
     {
         var hitPlan = SkillHitPlan.ForSkill(SkillsFor(player), gem.Effect, gem.Level, gem.Quality);
         if (!hitPlan.CanHit && gem.Stats.GetValueOrDefault(Stat.InfernalBoltBaseFireDamagePctMaximumLife) <= 0) return 0;
@@ -1624,6 +1635,16 @@ public static partial class Game
             if (skills.IsProjectile(gem.Effect))
                 increased += (long)Player(Stat.ProjectileAttackSkillCriticalStrikeChancePlusPct)
                     + Own(Stat.ProjectileAttackSkillCriticalStrikeChancePlusPct);
+            if (captureAttackChance is not null)
+            {
+                int siphonPerCharge = Own(Stat.CriticalStrikeChancePlusPctFinalPerPowerChargeFromPowerSiphon);
+                double siphonFactor = 1 + (double)siphonPerCharge * Player(Stat.CurrentPowerCharges) / 100;
+                captureAttackChance(additional =>
+                {
+                    int captured = AttackBaseCriticalStrike.ChanceOfBase(basis, increased + additional, Player, Own);
+                    return siphonPerCharge == 0 ? captured : (int)Math.Clamp(captured * siphonFactor, 0, 10_000);
+                });
+            }
             int chance = AttackBaseCriticalStrike.ChanceOfBase(basis, increased, Player, Own);
             // Power Siphon's "10% more Critical Strike Chance per Power Charge".
             if (Own(Stat.CriticalStrikeChancePlusPctFinalPerPowerChargeFromPowerSiphon) is int siphon and not 0)

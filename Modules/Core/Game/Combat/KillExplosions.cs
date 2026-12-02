@@ -34,11 +34,18 @@ public static partial class Game
         }
     }
 
-    static List<(uint Id, (int X, int Y) At)> OwnCursedCorpses(Player player, double now, SpawnedMonster? except = null)
+    static List<(uint Id, (int X, int Y) At, int Percent)> OwnCursedCorpses(Player player, double now,
+        int playerPercent, SpawnedMonster? except = null)
     {
+        var fighters = player.Summons.Fighters;
+        int GuardianPercent(GolemState.Golem guardian) =>
+            guardian.Definition.Kind == "AnimatedGuardian" && !guardian.Monster.Dead && guardian.Monster.Life > 0
+                && GolemCurrent(player, guardian) ? guardian.Monster.Effects[CursedCorpseBlast] : 0;
+
+        if (playerPercent <= 0 && !fighters.Values.Any(fighter => GuardianPercent(fighter) > 0)) return [];
         var area = player.Area;
         var corpses = CursedCorpsesOf(area);
-        var result = new List<(uint Id, (int X, int Y) At)>();
+        var result = new List<(uint Id, (int X, int Y) At, int Percent)>();
         lock (corpses)
         {
             List<uint>? expired = null;
@@ -50,9 +57,16 @@ public static partial class Game
                     (expired ??= []).Add(id);
                     continue;
                 }
-                if (!ReferenceEquals(corpse, except) && corpse.Curses.All.Values.Any(c => c.Caster == player.Id
-                        && c.RemainsOnDeath && c.Until > now))
-                    result.Add((id, corpse.Walk.Position(now)));
+                if (ReferenceEquals(corpse, except)) continue;
+                int percent = 0;
+                foreach (var curse in corpse.Curses.All.Values)
+                {
+                    if (!curse.RemainsOnDeath || curse.Until <= now) continue;
+                    int source = curse.Caster == player.Id ? playerPercent
+                        : fighters.GetValueOrDefault(curse.Caster) is { } guardian ? GuardianPercent(guardian) : 0;
+                    percent = Math.Max(percent, source);
+                }
+                if (percent > 0) result.Add((id, corpse.Walk.Position(now), percent));
             }
             if (expired is not null)
                 foreach (uint id in expired) corpses.Remove(id);
@@ -72,9 +86,10 @@ public static partial class Game
         IReadOnlyDictionary<uint, int>? stats = null)
     {
         stats ??= PlayerStatValues(player);
-        int corpsePercent = stats.GetValueOrDefault(CursedCorpseBlast);
-        if (corpsePercent > 0 && !OwnCursedCorpses(player, now, victim).Any(other => Dist(other.At, at) <= KillExplosionRadius))
-            corpsePercent = 0;
+        int corpsePercent = 0;
+        foreach (var corpse in OwnCursedCorpses(player, now, stats.GetValueOrDefault(CursedCorpseBlast), victim))
+            if (Dist(corpse.At, at) <= KillExplosionRadius)
+                corpsePercent = Math.Max(corpsePercent, corpse.Percent);
         int prideChance = stats.GetValueOrDefault(Stat.ExplodeEnemiesFor10PctLifeAsPhysicalOnKillChancePctWhileUsingPride);
         if (prideChance != 0 && ReservationAura(player, "Pride") is null) prideChance = 0;
         int bannerChance = stats.GetValueOrDefault(Stat.BannerAffectedEnemiesExplodeFor10PctLifeAsPhysicalOnKillChancePct);
@@ -160,7 +175,9 @@ public static partial class Game
 
     static void ReleaseSkillCorpseExplosion(ProjectileSession session, uint corpseId, SpawnedMonster corpse,
         (int X, int Y) at, double now, int radius, DamagePacket basis, Func<DamagePacket, DamagePacket> resolveHit,
-        Penetration.PerType penetration, int cannotPenetrate, string skill, SkillCorpseExplosionContact? source = null)
+        Penetration.PerType penetration, int cannotPenetrate, string skill, SkillCorpseExplosionContact? source = null,
+        Cull cull = default, LeechSources? leech = null,
+        MonsterIgnites.Settings ignite = default, bool playerOwned = true)
     {
         var player = session.Player;
         if (!corpse.CorpseConsumed)
@@ -194,8 +211,11 @@ public static partial class Game
                 cannotPenetrate, invertElemental: invert);
             int damage = MonsterTakesMitigated(enemy, resisted, false, now);
             uint lifeBefore = enemy.Life;
+            void LeechFromHit() => LeechOnHitTargetLocked(player, enemy,
+                MonsterTakenComponents(enemy, resisted, spell: false, now, default), damage, leech!, id);
             if (ApplyTypedMonsterHitLocked(player, enemy, damage,
-                MonsterHitChaosDamage(enemy, resisted, spell: false, now, damage), allyAt: at) is not { } hit)
+                MonsterHitChaosDamage(enemy, resisted, spell: false, now, damage), allyAt: at, cull: cull,
+                onAccepted: leech is null ? null : LeechFromHit) is not { } hit)
                 continue;
             if (source is not null && hit.Life > 0 && damage > 0)
             {
@@ -222,7 +242,10 @@ public static partial class Game
             if (hit.Life == 0) SetStats(player, id, [(Stat.HideMiniLifeBar, 1)]);
             session.World(id, InstanceProtocol.LifeUpdate(id, hit.Life),
                 $"{skill} corpse explosion target=0x{id:x} damage={damage} life={hit.Life}/{enemy.MaxLife}");
-            if (hit.Life == 0) CommitProjectileKill(session, id, enemy, session.Runtime.Now, AreaRng(player));
+            if (!enemy.Dead && damage > 0 && ignite.Seconds > 0)
+                IgniteOnHitLocked(session, id, enemy, ignite, critical: false, now, default(AttackAilmentGains),
+                    playerIgnite: playerOwned, ownIgnite: playerOwned);
+            if (hit.Life == 0) CommitProjectileKill(session, id, enemy, session.Runtime.Now, AreaRng(player), playerKill: playerOwned);
             if (enemy.ThresholdReached) session.Enqueue(() => QuestThreshold(player, id, enemy));
         }
     }

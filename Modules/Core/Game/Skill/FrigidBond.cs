@@ -28,6 +28,8 @@ public static partial class Game
         if (seconds <= 0) return;
 
         double dps = ColdSpellDamageOverTime(skill, Get);
+        bool canChill = !MonsterElementalAilments.CannotInflict("chill", Get);
+        bool bonechill = Get(Stat.SupportChillsAlsoGrantColdDamageTakenPlusPctEqualToSlowAmount) != 0;
         int radius = SkillArea.Radius(BondBeamRadius, Get, spell: true);
         ulong source = ((ulong)player.Id << 32) | link.Target;
         dps *= LifetapDamageOverTimeMore(player, ProjectileWorldTime(player), skill.GetValueOrDefault);
@@ -47,9 +49,9 @@ public static partial class Game
                 damage.Renew(time, dps, seconds, source);
                 FrigidBondTargets.GetOrCreateValue(player.Area).Add(id);
             }
-            var chill = monster.Ailments.ApplyAuraEffect(MonsterElementalAilments.Kind.Chill, source, seconds, time,
-                key => PanelStats.Of(key, Get), key => monster.Effects[key], stated: null,
-                coldTakenFromChill: Get(Stat.SupportChillsAlsoGrantColdDamageTakenPlusPctEqualToSlowAmount) != 0, owner: 0);
+            var chill = canChill ? monster.Ailments.ApplyAuraEffect(MonsterElementalAilments.Kind.Chill, source, seconds, time,
+                key => PanelStats.Of(key, Get), key => monster.Effects[key], stated: null, coldTakenFromChill: bonechill, owner: 0) : null;
+            if (!canChill) monster.Ailments.RemoveAura(MonsterElementalAilments.Kind.Chill, source);
             if (chill is not null) player.RecentEvents.Record(StatConditions.ChilledEnemy, time);
             RecordGlacialCageAuraChill(monster, player.Id, source, time, chill?.Until ?? time,
                 Get(Stat.PermanentDamagePlusPctPerSecondOfChill));
