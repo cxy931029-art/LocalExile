@@ -847,6 +847,7 @@ public static partial class Game
             if (MonsterLifeLeeches.TryGetValue(m, out _)) MonsterLifeLeeches.Remove(m);
             m.Regen = 0;
             hinder?.ForgetEnded(now);
+            m.Poisons.ForgetLifeRegenerationBlocks(now);
             return;
         }
         var effects = m.Effects;
@@ -910,12 +911,14 @@ public static partial class Game
                         elapsed -= baseElapsed * blightReduction;
                     return Math.Max(0, elapsed);
                 }
+                double AfterPoison(double first, double last) => m.Poisons.LifeRegenerationTime(first, last, RecoveryBetween);
                 return Enervations.TryGetValue(m, out var enervation) && enervation.Started < now && enervation.Until > from
-                    ? RecoveryBetween(from, enervation.Started) + RecoveryBetween(enervation.Until, now)
-                    : RecoveryBetween(from, now);
+                    ? AfterPoison(from, enervation.Started) + AfterPoison(enervation.Until, now)
+                    : AfterPoison(from, now);
             }
         }
         hinder?.ForgetEnded(now);
+        m.Poisons.ForgetLifeRegenerationBlocks(now);
         if (windows is not null)
         {
             windows.RemoveAll(window => window.Until <= now);
