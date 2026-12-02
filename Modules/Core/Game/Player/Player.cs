@@ -712,13 +712,19 @@ public static partial class Game
         PayMana(player, skillId, out cost, out lifeCost, costPercent, 0, useSpell, cooldownBypass, triggered, upfront, allowDead);
 
     internal static bool PayMana(Player player, ushort skillId, out uint cost, out uint lifeCost, int costPercent,
-        double channelSeconds, bool useSpell = true, ChargeType? cooldownBypass = null, bool triggered = false, bool upfront = true, bool allowDead = false)
+        double channelSeconds, bool useSpell = true, ChargeType? cooldownBypass = null, bool triggered = false, bool upfront = true, bool allowDead = false) =>
+        PayMana(player, skillId, out cost, out lifeCost, out _, costPercent, channelSeconds, useSpell, cooldownBypass, triggered, upfront, allowDead);
+
+    internal static bool PayMana(Player player, ushort skillId, out uint cost, out uint lifeCost, out int skillLifePaid,
+        int costPercent = 100, double channelSeconds = 0, bool useSpell = true, ChargeType? cooldownBypass = null,
+        bool triggered = false, bool upfront = true, bool allowDead = false)
     {
         var supported = SupportedSkill(player, skillId);
         var own = supported.Stats;
         if (triggered && own.GetValueOrDefault(Stat.NoCost) != 0)
             costPercent = 0;
         lifeCost = 0;
+        skillLifePaid = 0;
         if (!SkillCostLocked(player, skillId, supported, out uint manaCost, out int life, out uint es, out uint fromEs,
                 out int rage, out var playerStats, costPercent, channelSeconds, allowDead))
         {
@@ -727,6 +733,7 @@ public static partial class Game
         }
         if (!PayResolvedSkillCostLocked(player, playerStats, manaCost, life, es, fromEs, rage,
                 cooldownBypass, out cost, out lifeCost)) return false;
+        skillLifePaid = life;
         ApplyPaidSupportCostsLocked(player, skillId, own, cost, life);
         if (es > 0 && GameServer.Core.Diagnostics.ServerTrace.Skills
             && playerStats.GetValueOrDefault(Stat.BaseSkillsCostEsInsteadOfManaLife) != 0)
