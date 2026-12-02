@@ -105,6 +105,19 @@ public static partial class Game
         return PublishFlaskChanges(player);
     }
 
+    static void ConsecrateOnBlockLocked(Player player, double now, IReadOnlyDictionary<uint, int> stats)
+    {
+        int chance = stats.GetValueOrDefault(Stat.ConsecrateOnBlockPctChanceToCreate);
+        int radius = stats.GetValueOrDefault(Stat.ConsecrateOnBlockBaseRadius);
+        int durationMs = stats.GetValueOrDefault(Stat.ConsecrateOnBlockDurationMs);
+        if (player.PlayerLife == 0 || chance <= 0 || radius <= 0 || durationMs <= 0
+            || !GameServer.Core.World.RandomRolls.Chance(chance, 100, AreaRng(player))) return;
+        var ground = CreateOwnConsecratedGroundLocked(player, player.Walk.Position(now), radius, now + durationMs / 1000d, stats);
+        int regeneration = stats.GetValueOrDefault(Stat.ConsecrateOnBlockPctLifeRegenPerMinute);
+        player.FlaskGrounds.Add(regeneration > 0 ? ground with { LifeRegenerationPerMinutePct = regeneration } : ground);
+        PresentNearby(player);
+    }
+
     static void MaybeCreateProfaneGroundLocked(Player player, (int X, int Y) at, IReadOnlyDictionary<uint, int> playerStats)
     {
         int chance = FlaskGrounds.ProfaneChance(name => name is var key ? playerStats.GetValueOrDefault(key) : 0);
