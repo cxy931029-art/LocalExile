@@ -32,6 +32,43 @@ public sealed class TimedAreaChainTests
         }
     }
 
+    [Fact]
+    public async Task Galvanic_Field_chains_past_the_first_beams_radius()
+    {
+        foreach (bool linked in new[] { false, true })
+        {
+            using var trial = new Trial();
+            trial.Equip(linked
+                ? [("Galvanic Field", 1), ("Chain Support", 1), ("Shock Nova", 1)]
+                : [("Galvanic Field", 1), ("Shock Nova", 1)]);
+            ushort Id(string name) => Game.GemSkillEffects(trial.Player).Single(gem => gem.Name == name).Id;
+            ushort id = Id("Galvanic Field");
+            ushort shock = Id("Shock Nova");
+            var source = Game.SupportedSkill(trial.Player, id);
+            int Own(uint key) => source.Stats.GetValueOrDefault(key);
+            Assert.Equal(linked ? 2 : 0, Own(Stat.NumberOfChains));
+
+            var primary = trial.Target(901, 108);
+            await trial.Cast(id);
+            trial.AdvanceUntil(() => trial.Player.Area.Buffs.Get(trial.Player.Id, 2091, trial.Player.Id) is not null);
+            await trial.Cast(shock);
+            double Magnitude() => primary.Ailments.Magnitude(MonsterElementalAilments.Kind.Shock, trial.Now);
+            trial.AdvanceUntil(() => Magnitude() > 0);
+            Assert.Null(trial.Player.Area.Buffs.Get(trial.Player.Id, 2091, trial.Player.Id));
+
+            int fieldRadius = Game.SkillRadius(trial.Player,
+                37 + (int)(Magnitude() / 10) * Own(Stat.GalvanicFieldRadiusPlusPer10PctIncreasedDamageTakenFromShock),
+                source.Stats, spell: true, source.Effect);
+            Assert.True(fieldRadius > 6);
+            uint lifeAfterShock = primary.Life;
+            var second = trial.Target(902, 108 + fieldRadius - 2);
+            var third = trial.Target(903, 108 + fieldRadius + 6);
+            trial.AdvanceUntil(() => primary.Life < lifeAfterShock);
+            Assert.Equal(linked, second.Life < second.MaxLife);
+            Assert.Equal(linked, third.Life < third.MaxLife);
+        }
+    }
+
     sealed class Trial : IDisposable
     {
         static readonly (int X, int Y) Origin = (100, 100);
