@@ -329,6 +329,34 @@ public static partial class Game
             || player.ResourceEffectsState is ResourceEffectsState owner && owner.Targets.TryGetValue(monster, out var value)
                 && ReferenceEquals(value.Target, target) && value.Blind.Read(at).Less > 0);
 
+    static int BlindedEnemyModifier(Player viewer, SpawnedMonster target, double now, uint stat, bool reduction)
+    {
+        if (!double.IsFinite(now) || target.Dead || target.Life == 0 || target.ObjectId == 0
+            || target.Mods.Effects[Stat.CannotBeBlinded] != 0)
+            return 0;
+        int strongest = Stronger(0, Modifier(viewer));
+        if (viewer.Frames.MemberCount > 1)
+            foreach (var owner in viewer.Frames.Players())
+                if (!ReferenceEquals(owner, viewer) && ReferenceEquals(owner.Area, viewer.Area))
+                    strongest = Stronger(strongest, Modifier(owner));
+        return strongest;
+
+        int Stronger(int a, int b) => reduction ? Math.Min(a, b) : Math.Max(a, b);
+
+        int Modifier(Player owner)
+        {
+            if (owner.PlayerLife == 0 || owner.Closed || owner.LeavingArea) return 0;
+            uint id = target.ObjectId;
+            bool ownBlind = HasAreaBlind(owner, id)
+                || target.RampageBlindUntil > now && owner.StandingRampageWorld is { } world
+                    && world.Blinds.TryGetValue(id, out var rampage) && rampage.Until > now
+                || owner.ResourceEffectsState is ResourceEffectsState state && ResourceEffectsCurrent(owner, state)
+                    && state.Targets.TryGetValue(id, out var held) && ReferenceEquals(held.Target, target)
+                    && held.Blind.Read(now).Less > 0;
+            return ownBlind ? PlayerStat(owner, stat) : 0;
+        }
+    }
+
     static AttackAccuracyProfile AccuracyAgainst(Player player, uint target, double now, AttackAccuracyProfile profile) =>
         !profile.CannotBeEvaded && profile.CannotBeEvadedVsBlinded && Blinded(player, target, now)
             ? profile with { CannotBeEvaded = true } : profile;
