@@ -234,14 +234,25 @@ public sealed class DeliriumMirrorEncounter
     public static IReadOnlyList<(ushort Plugin, byte[] State)>? PlanTerrain(AreaStatsRequest request)
     {
         if (AfflictionRuleset.EncounterRow is null || AfflictionRuleset.TerrainPlugin is not { } plugin
-            || request.AreaStats is not { } stats || !MapDevices.IsMapArea(request.Area)
+            || request.AreaStats is not { } stats
             || MapDevices.IsUniqueMapArea(request.Area) || request.Map?.Mods.MapRarity == ItemRarity.Unique
             || AreaTransitionCatalog.IdOf(request.Area) is not { } id || SimulacrumRules.IsArena(id)
             || WaypointCatalog.Areas.Find(request.Area) is { IsTown: true } || HideoutCatalog.ByArea(request.Area) is not null
             || LabyrinthTrials.InLabyrinth(id)) return null;
 
         int S(uint stat) => stats.GetValueOrDefault(stat);
-        if (!DeliriumScarabs.Eligible(request.Area, stats) || S(Stat.MapAreaUnderlevelled) > 0) return null;
+        if (S(Stat.MapAreaUnderlevelled) > 0) return null;
+        if (!MapDevices.IsMapArea(request.Area))
+        {
+            if (!DeliriumScarabs.AllowedByAreaStats(stats) || S(Stat.MapDisableDeliriumFromChance) > 0
+                || LeagueChances.Current.ChanceOf(id, LeagueChances.Delirium, alternate: request.HardMode).Chance <= 0)
+                return null;
+            var campaignRng = new Random(AreaPopulation.PopulationSeed(request.Area, request.Seed) ^ 0x44656c69);
+            return LeagueChances.Current.Count(id, LeagueChances.Delirium, campaignRng, alternate: request.HardMode) > 0
+                ? [(plugin, [0])] : null;
+        }
+
+        if (!DeliriumScarabs.Eligible(request.Area, stats)) return null;
         if (!IsDeliriousMapStats(stats) && S(Stat.MapAfflictionLeague) <= 0 && S(Stat.MapSpawnAfflictionMirror) <= 0)
         {
             if (S(Stat.MapDisableDeliriumFromChance) > 0) return null;
