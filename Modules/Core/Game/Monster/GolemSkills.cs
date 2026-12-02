@@ -108,6 +108,7 @@ public static partial class Game
                     // (GolemDamage) takes the base stat.
                     "spell_suppression_chance_%" => Stat.BaseSpellSuppressionChancePct,
                     "additional_physical_damage_reduction_%" => Stat.BaseAdditionalPhysicalDamageReductionPct,
+                    "damage_taken_+%" => Stat.BaseDamageTakenPlusPct,
                     "chance_to_impale_on_attack_hit_%" => Stat.AttacksImpaleOnHitPctChance,
                     "skill_area_of_effect_+%" or "area_of_effect_+%" => Stat.BaseSkillAreaOfEffectPlusPct,
                     "actor_scale_+%" => Stat.BaseActorScalePlusPct,
@@ -136,6 +137,7 @@ public static partial class Game
                     Stat.MinionChaosResistancePct => Stat.BaseChaosDamageResistancePct,
                     Stat.MinionChanceToImpaleOnAttackHitPct => Stat.AttacksImpaleOnHitPctChance,
                     Stat.MinionSpellSuppressionChancePct => Stat.BaseSpellSuppressionChancePct,
+                    Stat.MinionDamageTakenPlusPct => Stat.BaseDamageTakenPlusPct,
                     Stat.MinionActorScalePlusPct => Stat.BaseActorScalePlusPct,
                     _ => Stat.Of(name),
                 };
