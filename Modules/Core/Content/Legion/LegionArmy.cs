@@ -412,12 +412,11 @@ static class LegionArmy
             int to = isHoard && hoardRow is not null ? hoardRow.Col5 : main.Col5;
             chests.Add(new ChestPlan(type.Col0, type.Chest, isHoard, from, to, HardmodeChest: type.HardmodeChest));
         }
-        // War Supplies (map_legion_army_additional_war_chest): each point adds an extra War Hoard to the army.
-        int extraHoards = Math.Max(0, stats.GetValueOrDefault(Stat.MapLegionArmyAdditionalWarChest));
-        var hoardType = types.Count > 1 ? types[1] : types[0];
-        int hoardFrom = hoardRow?.Col4 ?? 35, hoardTo = hoardRow?.Col5 ?? 100;
-        for (int i = 0; i < extraHoards; i++)
-            chests.Add(new ChestPlan(hoardType.Col0, hoardType.Chest, true, hoardFrom, hoardTo, HardmodeChest: hoardType.HardmodeChest));
+        // War Supplies adds regular war chests independently of the army's War Hoard roll.
+        int extraChests = Math.Clamp(stats.GetValueOrDefault(Stat.MapLegionArmyAdditionalWarChest), 0, 32);
+        var chestType = types[0];
+        for (int i = 0; i < extraChests; i++)
+            chests.Add(new ChestPlan(chestType.Col0, chestType.Chest, false, main.Col4, main.Col5, HardmodeChest: chestType.HardmodeChest));
         return chests;
     }
 
