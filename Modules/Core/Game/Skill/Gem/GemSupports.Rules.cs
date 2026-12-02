@@ -1242,6 +1242,12 @@ public static partial class Game
             if (Get(Stat.RetaliationSkillDamagePlusPct) is int retaliation and not 0)
                 stats[Stat.DamagePlusPct] = ActorScale.Add(Stat.DamagePlusPct, Get(Stat.DamagePlusPct), retaliation);
             ApplyRetaliationAilmentDuration(stats);
+            if (Get(Stat.CounterAttacksMinimumAddedColdDamage) is int coldMin and not 0)
+                stats[Stat.GlobalMinimumAddedColdDamage] =
+                    ActorScale.Saturate((long)Get(Stat.GlobalMinimumAddedColdDamage) + coldMin);
+            if (Get(Stat.CounterAttacksMaximumAddedColdDamage) is int coldMax and not 0)
+                stats[Stat.GlobalMaximumAddedColdDamage] =
+                    ActorScale.Saturate((long)Get(Stat.GlobalMaximumAddedColdDamage) + coldMax);
         }
         // A strike and the projectiles it releases each use their own damage modifiers.
         bool projectileStrike = IsLightningStrike(gem.Effect) || IsFrostBlades(gem.Effect);
