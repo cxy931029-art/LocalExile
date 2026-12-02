@@ -16,7 +16,8 @@ public sealed class DamageAura
     /// <summary>The radius in cells (it may change while the aura runs).</summary>
     public required Func<int> Radius { get; init; }
     /// <summary>The buff each monster inside wears: its row, the granting skill and the visual (null: the row's own).</summary>
-    public required ushort? BuffRow { get; init; }
+    public required ushort BuffRow { get; init; }
+    internal bool ShowBuff { get; init; } = true;
     public required ushort Skill { get; init; }
     public ushort? Visual { get; init; }
     /// <summary>The marks on the monsters inside: monster id → its buff id. The owner's end removes them.</summary>
@@ -66,7 +67,7 @@ public static partial class Game
             Entered = id =>
             {
                 if (!aura.Running() || aura.Marks.ContainsKey(id.Value) || player.Area.Monsters.GetValueOrDefault(id.Value) is not { } m) return;
-                if (aura.BuffRow.HasValue)
+                if (aura.ShowBuff)
                 {
                     ushort buff = player.NextBuff++;
                     aura.Marks[id.Value] = buff;
@@ -78,7 +79,7 @@ public static partial class Game
             {
                 aura.Applications.Remove(id.Value);
                 aura.IndependentCarry?.Remove(id.Value);
-                if (aura.Marks.Remove(id.Value, out ushort buff) && aura.BuffRow.HasValue) aura.Left.Add((id.Value, buff));
+                if (aura.Marks.Remove(id.Value, out ushort buff) && aura.ShowBuff) aura.Left.Add((id.Value, buff));
             },
         };
         InArea(player, a =>
@@ -127,7 +128,7 @@ public static partial class Game
                     aura.Applications.TryAdd(id.Value, now);
                     double dealt = damageOverTime.DamagePerSecond * RavenousDealtFactor(player, m);
                     var (damage, carry) = MonsterBurn(m, damageOverTime with { DamagePerSecond = dealt }, seconds, now,
-                        aura.IndependentCarry?.GetValueOrDefault(id.Value));
+                        aura.IndependentCarry?.GetValueOrDefault(id.Value) ?? m.Burn);
                     if (aura.IndependentCarry is { } independent) independent[id.Value] = carry;
                     else m.Burn = carry;
                     if (damage == 0) continue;
@@ -144,7 +145,7 @@ public static partial class Game
                         CollectVaalSoulAtDeathLocked(player, m);
                         ShockOnKillLocked(player, m, stats, now);
                         aura.IndependentCarry?.Remove(id.Value);
-                        if (aura.Marks.Remove(id.Value, out ushort b) && aura.BuffRow.HasValue) aura.Left.Add((id.Value, b));
+                        if (aura.Marks.Remove(id.Value, out ushort b) && aura.ShowBuff) aura.Left.Add((id.Value, b));
                         TriggerElementalRelicLocked(player, m, hit: false, killed: true);   // damage over time is no hit
                     }
                     hits.Add((id.Value, m, m.Life, damage));
@@ -159,8 +160,9 @@ public static partial class Game
             left = [.. aura.Left];
             aura.Left.Clear();
         }
-        if (aura.BuffRow is ushort row)
+        if (aura.ShowBuff)
         {
+            ushort row = aura.BuffRow;
             foreach (var (id, m, buff) in entered)
                 if (aura.Running() && player.Area.Monsters.GetValueOrDefault(id) is { } current && ReferenceEquals(current, m)
                     && !current.Dead && current.Life > 0 && aura.Marks.TryGetValue(id, out ushort currentBuff) && currentBuff == buff)

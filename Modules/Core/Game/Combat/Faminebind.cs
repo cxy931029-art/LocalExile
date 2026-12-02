@@ -36,7 +36,8 @@ public static partial class Game
         {
             Name = "Faminebind",
             Radius = () => 30,
-            BuffRow = null,
+            BuffRow = 0,
+            ShowBuff = false,
             Skill = 0,
             Marks = [],
             IndependentCarry = [],
