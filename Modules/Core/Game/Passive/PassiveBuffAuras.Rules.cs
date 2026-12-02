@@ -33,7 +33,8 @@ public static partial class Game
     // (DamageStats.Conversion); null when none applies. Shaper of Flames' "Enemies Ignited by you have 40% of Physical
     // Damage converted to Fire Damage" joins it while the monster still carries an ignite from that source.
     // Call in the area's frame.
-    public static DamageConversion? EnemyAuraConversionLocked(Player player, SpawnedMonster m, (int X, int Y) playerAt, double now)
+    public static DamageConversion? EnemyAuraConversionLocked(Player player, SpawnedMonster m, (int X, int Y) playerAt, double now,
+        Func<uint, int>? stat = null)
     {
         if (!m.Hostile || player.PlayerLife == 0) return null;
         var at = m.Walk.Position(now);
@@ -55,6 +56,8 @@ public static partial class Game
                 AddItemConversions(peer, peer.Walk.Position(now));
 
         int ignited = m.Ignites.ActivePhysicalConversion(now);
+        if (stat is not null && m.Ignites.HasActiveIgniteFrom(player.Id, now))
+            ignited = Math.Max(ignited, stat(Stat.EnemiesIgnitedByYouHavePhysicalDamagePctConvertedToFire));
         if (ignited > 0 || beltConversion > 0)
         {
             const uint fire = Stat.BasePhysicalDamagePctToConvertToFire;
