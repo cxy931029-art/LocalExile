@@ -37,7 +37,7 @@ public static partial class Game
     static int ProjectileCurseStat(SpawnedMonster target, uint stat, double now)
     {
         if (!target.HasCurses || target.Curses[stat] == 0) return 0;
-        target.Curses.Expire(now);
+        target.Curses.Expire(now, rewardSouls: target is { Hostile: true, Dead: false, Life: > 0 });
         return target.Curses[stat];
     }
 
@@ -71,12 +71,14 @@ public static partial class Game
         if (death)
         {
             CaptureDeathCurseStats(target, now);
+            if (target.HasCurses) GrantHexSoulsLocked(player, target, now);
             stats = target.CurseStatsAtDeath;
         }
         else
         {
             if (!target.HasCurses) return;
-            target.Curses.Expire(now);
+            target.Curses.Expire(now, rewardSouls: target is { Hostile: true, Dead: false, Life: > 0 });
+            GrantHexSoulsLocked(player, target, now);
             stats = target.Curses.Stats;
         }
         if (stats is not { Count: > 0 }) return;
@@ -184,6 +186,8 @@ public static partial class Game
         int limit = curseLimit ?? CurseLimit(player, playerStats);
         int expandedCapacity = additionalCapacity > 0 ? ActorScale.Saturate((long)limit + additionalCapacity) : 0;
         double until = aura || hexMaster && !definition.Mark ? double.PositiveInfinity : now + seconds / rate;
+        double soulAt = !definition.Mark && casterId is null && double.IsFinite(until) && until > now
+            && Get(Stat.EatSoulAfterHex90PctCurseExpire) > 0 ? now + (until - now) * .9 : double.PositiveInfinity;
         int amplify = !unaffectedByOwnedHex && double.IsFinite(until) ? Get(Stat.WhileCurseIs50PctExpiredCurseEffectPlusPct) : 0;
         double amplifiesAt = amplify == 0 ? double.PositiveInfinity : now + (until - now) / 2;
         double maledictionAt = !definition.Mark && double.IsFinite(until) && Get(Stat.WhileCurseIs33PctExpiredMalediction) != 0
@@ -194,6 +198,9 @@ public static partial class Game
             until = RecipientEffectTime.RetimedDeadline(transferred.Until, now, transferred.Rate, rate);
             amplifiesAt = RecipientEffectTime.RetimedDeadline(transferred.AmplifiesAt, now, transferred.Rate, rate);
             maledictionAt = RecipientEffectTime.RetimedDeadline(transferred.MaledictionAt, now, transferred.Rate, rate);
+            soulAt = transferred.SoulAt > now
+                ? RecipientEffectTime.RetimedDeadline(transferred.SoulAt, now, transferred.Rate, rate)
+                : double.PositiveInfinity;
             amplified = amplify != 0 && (amplifiesAt <= now || transferred.AmplifiedStats is null);
             if (monster.HasCurses && monster.Curses.All.GetValueOrDefault((caster, effect)) is { } current
                 && (current.Aura || current.Until >= until)) return false;
@@ -243,10 +250,13 @@ public static partial class Game
             SkillEffectSeconds = effect == PenanceMarkEffect
                 ? SkillDurationModifiers.Seconds(Own(Stat.BaseSkillEffectDuration), n => GolemStat(playerStats, n), Own) : 0,
             MaledictionAt = maledictionAt,
+            SoulAt = soulAt,
             AlchemistGround = effect == "AlchemistsMark" ? AlchemistGroundFor(player, curseStats, playerStats) : null,
             TriggerOnEnd = endTrigger,
             BuffCaster = buffCaster ?? caster,
         };
+        monster.Curses.SettleSoulThresholds(now);
+        GrantHexSoulsLocked(player, monster, now);
         monster.Curses.Put(curse, limit);
         if (!ReferenceEquals(monster.Curses.All.GetValueOrDefault((curse.Caster, curse.Effect)), curse)) return false;
         if (!aura && !curse.Mark && !fromPlacement && caster == player.Id && transferred is null
@@ -389,6 +399,7 @@ public static partial class Game
     {
         if (!dead.Hostile || !dead.HasCurses || dead.Life != 0) return;
         CaptureDeathCurseStats(dead, now);
+        GrantHexSoulsLocked(player, dead, now);
         TransferMarksOnDeathLocked(player, dead, now);
         if (dead.Curses.HexTransferResolved) return;
         dead.Curses.HexTransferResolved = true;
@@ -416,6 +427,15 @@ public static partial class Game
         var owner = player.Id == caster ? player : player.Instance.Player(caster);
         return owner is { Closed: false, LeavingArea: false, PlayerLife: > 0 }
             && ReferenceEquals(player.Area, owner.Area) ? owner : null;
+    }
+
+    static void GrantHexSoulsLocked(Player player, SpawnedMonster monster, double now)
+    {
+        if (monster.Curses.DrainSoulRecipients() is not { } recipients) return;
+        int power = WarcryPower(monster.Rarity);
+        foreach (uint caster in recipients)
+            if (CurseOwnerInArea(player, caster) is { } owner && PlayerStat(owner, Stat.EatSoulAfterHex90PctCurseExpire) > 0)
+                owner.SoulEater.Soul(now, power);
     }
 
     static void TransferMarksOnDeathLocked(Player player, SpawnedMonster dead, double now)
@@ -767,7 +787,7 @@ public static partial class Game
             {
                 if (m.Curses.All.Count > 0)
                 {
-                    m.Curses.Expire(now);
+                    m.Curses.Expire(now, rewardSouls: !dead && m.Hostile);
                     var effects = m.Effects;
                     int Get(uint key) => effects[key];
                     m.Curses.Retime(now, RecipientEffectTime.Rate(5, Get), RecipientEffectTime.Rate(5, Get, temporalChains: true));
@@ -790,6 +810,7 @@ public static partial class Game
                             U68: double.IsFinite(curse.Until) ? Buff.Seconds(curse.Until - now) : null));
                         m.Curses.Presented[(curse.Caster, curse.Effect)] = row == curse.Row ? curse : curse with { Row = row };
                     }
+                GrantHexSoulsLocked(player, m, now);
                 ReleaseEndedDoomBlastsLocked(player, m, now);
             }
         }
