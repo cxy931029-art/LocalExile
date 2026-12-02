@@ -1,7 +1,6 @@
 using GameServer.Core.Protocol.Instance;
 using GameServer.Core.World;
 using GameServer.Modding;
-using GameServer.Modules.Atlas;
 
 // Unified monster kill-reward & NoRewards funnel shared across melee/AoE/DoT (Combat.cs), projectiles
 // (ProjectileReactions.cs), minions/accepted hits (MinionOutcomes.cs), and party kill shares (SharedKills.cs).
@@ -268,15 +267,14 @@ public static partial class Game
         MapMods? mods, Random rng, bool award, List<ItemDrops.Drop> drops)
     {
         if (run is not { Atlas: true, Area.Tier: >= 14 } || monster.Rarity != MonsterRarity.Unique
-            || mods is null || mods.Get(Stat.MapMonsterNoMapDrops) > 0
-            || AtlasProgress.OfArea(run.Area.Id) is not { IsNormalMap: true } node) return;
+            || mods is null || mods.Get(Stat.MapMonsterNoMapDrops) > 0 || player.Instance is not { } instance) return;
 
         int shaper = mods.Get(Stat.MapBossChanceToDropAdditionalShaperGuardianMapPermyriad);
         int elder = mods.Get(Stat.MapBossChanceToDropAdditionalElderGuardianMapPermyriad);
         const string rolled = "Atlas.GuardianMapsRolled";
-        if ((shaper <= 0 && elder <= 0) || player.Instance.ContentState.ContainsKey(rolled)
-            || !AtlasProgress.CompletesMap(node, ModMonster(monster, at), player.Area)
-            || (award && !player.Instance.ContentState.TryAdd(rolled, "1"))) return;
+        if ((shaper <= 0 && elder <= 0) || instance.ContentState.ContainsKey(rolled)
+            || !GameEvents.IsMapCompletionKill(player, run.Area.Id, ModMonster(monster, at))
+            || (award && !instance.ContentState.TryAdd(rolled, "1"))) return;
 
         var items = ItemsFor(player);
         bool dropShaper = RandomRolls.Chance(shaper, 10_000, rng);

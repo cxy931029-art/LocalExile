@@ -374,6 +374,21 @@ public static class GameEvents
                 Console.WriteLine($"[map-content] {message}");
     }
 
+    /// <summary>Identifies kills that complete a regular map's boss encounter.</summary>
+    public static readonly GameEvent<Func<Player, string, MonsterInfo, bool>> MapCompletionKill = new();
+
+    public static bool IsMapCompletionKill(Player player, string areaId, MonsterInfo monster)
+    {
+        if (!MapCompletionKill.Any) return false;
+        foreach (var (owner, run) in MapCompletionKill.Subscribers(player))
+        {
+            bool completes = false;
+            if (GameEventOwners.Guard(owner, nameof(MapCompletionKill), () => completes = run(player, areaId, monster))
+                && completes) return true;
+        }
+        return false;
+    }
+
     /// <summary>A hostile monster died by the player's hand, after its kill was committed (<see cref="Kill"/> runs inside the commit).</summary>
     public static readonly GameEvent<Func<MonsterKill, Task>> MonsterKilled = new();
 
