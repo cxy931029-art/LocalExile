@@ -3682,7 +3682,7 @@ public static partial class Game
         {
             ConsecrateOnBlockLocked(player, now, stats);
             DesecrateOnBlockLocked(player, now, stats);
-            VulnerabilityOnBlockLocked(player, m, now, stats);
+            ItemCursesOnBlockLocked(player, m, now, stats, spellHit, projectile, attackHit && !projectile && !a.Ranged);
             CreateTarOnBlockLocked(player, now, stats);
         }
         if (attackHit) ChilledGroundWhenHitByAttackLocked(player, now, stats);
