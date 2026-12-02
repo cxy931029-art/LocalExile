@@ -1625,9 +1625,10 @@ public static partial class Game
                     bool noRegeneration = RecoveryStat(Stat.MapPlayersNoRegenerationIncludingEs) != 0;
                     life *= mapRecovery;
                     var itemAuras = NearbyItemRegeneration(player, player.Walk.Position(now), now, playerReceiver: true);
-                    double itemLifeRegen = itemAuras.LifePerMinutePct == 0 ? 0
-                        : player.PlayerMaxLife * (double)itemAuras.LifePerMinutePct / 6000
-                            * PanelStats.LifeRegenerationMultiplier(RecoveryStat) * lifeRegenFactor * seconds;
+                    double ItemLifeRate(int percent) => percent == 0 ? 0
+                        : player.PlayerMaxLife * (double)percent / 6000
+                            * PanelStats.LifeRegenerationMultiplier(RecoveryStat) * lifeRegenFactor;
+                    double itemLifeRegen = ItemLifeRate(itemAuras.LifePerMinutePct) * seconds;
                     double manaPerSecond = manaRate;
                     if (itemAuras.ManaRatePct != 0)
                     {
@@ -1726,11 +1727,20 @@ public static partial class Game
                     // Flask recovery alone may pass Low Life under Petrified Blood. Every other source, leech included,
                     // stops at the boundary; leech instances stay alive, but their recovery above Low Life is ignored.
                     double masteryRecovery = 0;
-                    if (masteryRecoveryStart is double pulseStart && !vaalPact)
+                    if (masteryRecoveryStart is double pulseStart && !vaalPact && !zealotsOath
+                        && !PanelStats.LifeRegenerationBlocked(RecoveryStat))
                     {
-                        double pulses = Math.Floor(Math.Max(0, now - pulseStart) / 4)
-                            - Math.Floor(Math.Max(0, recoveryFrom - pulseStart) / 4);
-                        masteryRecovery = pulses * Math.Floor(Math.Max(0, lifeRate) * 60 / masteryRecoveryDivisor);
+                        double nextPulse = pulseStart + 4 * (Math.Floor(Math.Max(0, recoveryFrom - pulseStart) / 4) + 1);
+                        for (double pulseAt = nextPulse; pulseAt <= now; pulseAt += 4)
+                        {
+                            double rate = lifeRate
+                                + ItemLifeRate(NearbyItemRegeneration(player, player.Walk.Position(pulseAt), pulseAt,
+                                    playerReceiver: true).LifePerMinutePct);
+                            if (periodicRegenStart is double periodicStart && pulseAt - periodicStart >= 4
+                                && (pulseAt - periodicStart) % 4 < 1)
+                                rate += periodicLifePerSecond;
+                            masteryRecovery += Math.Floor(Math.Max(0, rate) * 60 / masteryRecoveryDivisor);
+                        }
                     }
                     bool continuousLife = !zealotsOath && !suppressLifeRegeneration;
                     double nonFlaskLife = (continuousLife ? lifeRate * seconds + periodicLife + itemLifeRegen + siphon.Life
