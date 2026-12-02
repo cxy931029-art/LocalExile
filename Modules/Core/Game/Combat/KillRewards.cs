@@ -152,7 +152,7 @@ public static partial class Game
         var lootStats = PlayerStatValues(player);
         var league = LeagueFor(player);
         var balance = league.Rules;
-        var modded = GameEvents.RunDrops(player, ModMonster(m, at));
+        var modded = GameEvents.RunDrops(player, ModMonster(m, at), preview: !award);
         int iir = IncreasedItemRarity(player, m);
         double iiq = ItemQuantityFactor(player, m);
         bool noMaps = m.Effects[Stat.MonsterNoMapDrops] > 0

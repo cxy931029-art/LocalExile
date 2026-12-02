@@ -635,13 +635,16 @@ public static class GameEvents
     }
 
     /// <summary>The subscribers' changes to a kill's drops; null when none of this league's changes drops.</summary>
-    public static DropRoll? RunDrops(Player player, MonsterInfo monster)
+    public static DropRoll? RunDrops(Player player, MonsterInfo monster) => RunDrops(player, monster, preview: false);
+
+    /// <summary>Collects drop changes with the caller's preview or award intent.</summary>
+    public static DropRoll? RunDrops(Player player, MonsterInfo monster, bool preview)
     {
         if (!Drops.Any) return null;
         DropRoll? roll = null;
         foreach (var (owner, run) in Drops.Subscribers(player))
         {
-            roll ??= new DropRoll(player, monster);
+            roll ??= new DropRoll(player, monster) { IsPreview = preview };
             GameEventOwners.Guard(owner, nameof(Drops), () => run(roll));
         }
         return roll;
