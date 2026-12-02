@@ -472,9 +472,11 @@ public static partial class Game
                 GrantWarcryArcaneSurgeLocked(player, at, radius, now, effectId, stats, own, surgePerPower);
             if (stats.GetValueOrDefault(Stat.WarcriesKnockBackEnemies) != 0)
             {
+                // The item calls for a smaller area. Half the warcry radius is the current estimate.
+                int knockbackRadius = radius / 2;
                 var random = AreaRng(player);
-                foreach (var (_, enemy) in player.Area.MonstersNear(at, radius).ToArray())
-                    if (!enemy.Invulnerable && !enemy.WorldHidden && Dist(enemy.Walk.Position(now), at) <= radius)
+                foreach (var (_, enemy) in player.Area.MonstersNear(at, knockbackRadius).ToArray())
+                    if (!enemy.Invulnerable && !enemy.WorldHidden && Dist(enemy.Walk.Position(now), at) <= knockbackRadius)
                         KnockbackOnHitLocked(player, enemy, stats, null, now, random, origin: at, guaranteed: true, nativeHit: false);
             }
             bool givesAlliesOnslaught = stats.GetValueOrDefault(Stat.YouAndNearbyAllysGainOnslaughtFor4SecondsOnWarcry) != 0;
