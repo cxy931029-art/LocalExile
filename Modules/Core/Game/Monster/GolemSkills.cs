@@ -240,6 +240,10 @@ public static partial class Game
             }
         }
         AddNecromanticShieldStats(player, playerStats, values);
+        var guardian = SharedGuardianDefences(player, golem, playerStats);
+        AddStat(Stat.BasePhysicalDamageReductionRating, guardian.Armour);
+        AddStat(Stat.BaseEvasionRating, guardian.Evasion);
+        AddStat(Stat.BaseMaximumEnergyShield, guardian.EnergyShield);
         if (golem.Definition.Kind is "Skeleton" or "VaalSkeleton")
         {
             const uint conversion = Stat.PhysicalDamagePctToConvertToChaos;
@@ -915,6 +919,7 @@ public static partial class Game
         hash.Add(SkeletonShieldChaos(player, golem, playerStats));
         hash.Add(golem.SkeletonWeapon is { } weapon ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(weapon) : 0);
         hash.Add(NecromanticShield(player, playerStats));
+        hash.Add(SharedGuardianDefences(player, golem, playerStats));
         hash.Add(MinionOwnerAttackCritical(player, playerStats));
         hash.Add(SharedMinionStrength(playerStats));
         hash.Add(GuardianAnimatedWeaponDamage(player, golem, playerStats));
