@@ -76,6 +76,33 @@ public static partial class Game
         if (stats.GetValueOrDefault(Stat.ArmourPlusPctPerRetaliationUsedInPast10Seconds) != 0
             || stats.GetValueOrDefault(Stat.TrackNumberOfRetaliationSkillsUsedInPast10Seconds) != 0)
             MarkPlayerStats(player, PlayerStatStep.Sources);
+        OpenOtherRetaliationLocked(player, effect, now, stats);
+    }
+
+    static void OpenOtherRetaliationLocked(Player player, int usedEffect, double now, IReadOnlyDictionary<uint, int> stats)
+    {
+        int chance = stats.GetValueOrDefault(Stat.GainRandomRetaliationRequirementOnRetaliationUsedChancePct);
+        if (chance <= 0) return;
+        var catalog = SkillsFor(player);
+        bool arsenal = stats.GetValueOrDefault(Stat.KeystoneRetaliationHits) != 0;
+        var candidates = GemSkillEffects(player).Where(gem => gem.Effect != usedEffect)
+            .Select(gem => (gem.Id, gem.Effect, Gate: RetaliationOpportunity(catalog.EffectId(gem.Effect))))
+            .Where(gem => gem.Gate is { } gate && (!arsenal || !gate.OnBlock)
+                && WeaponRestricted(player, gem.Effect) is null
+                && SupportedSkill(player, gem.Id) is { RequirementsMet: true } supported
+                && PlacedKind(supported) == default && !IsTotemSkill(player, gem.Id))
+            .GroupBy(gem => gem.Effect).ToArray();
+        var rng = AreaRng(player);
+        if (candidates.Length == 0 || !RandomRolls.Chance(chance, 100, rng)) return;
+        foreach (var gem in candidates[rng.Next(candidates.Length)])
+        {
+            if (catalog.ActionHash(gem.Effect) is not ushort action) continue;
+            double duration = RetaliationWindowSeconds(player, SupportedSkill(player, gem.Id).Stats);
+            if (duration <= 0) continue;
+            var gate = gem.Gate.GetValueOrDefault();
+            player.RecentEvents.Record(gate.Event, now);
+            ShowRetaliationWindow(player, gem.Id, action, gate.Buff, duration);
+        }
     }
 
     static void AddRecentRetaliationArmour(Player player, Dictionary<uint, int> stats)
@@ -114,13 +141,16 @@ public static partial class Game
             double duration = RetaliationWindowSeconds(player, SupportedSkill(player, gem.Id).Stats);
             if (duration <= 0) continue;
             if (gate.Event != originalGate) player.RecentEvents.Record(gate.Event, now);
-            player.Area.Buffs.Set(player.Id, BuffRows.Spec(gate.Buff, player.Id, null, duration, tag: gem.Id) with
-            {
-                SourceSkill = gem.Id,
-                ActiveSkill = (gem.Id, action),
-            });
+            ShowRetaliationWindow(player, gem.Id, action, gate.Buff, duration);
         }
     }
+
+    static void ShowRetaliationWindow(Player player, ushort skill, ushort action, ushort buff, double duration) =>
+        player.Area.Buffs.Set(player.Id, BuffRows.Spec(buff, player.Id, null, duration, tag: skill) with
+        {
+            SourceSkill = skill,
+            ActiveSkill = (skill, action),
+        });
 
     static void SpendRetaliationWindow(Player player, RetaliationGate gate)
     {
