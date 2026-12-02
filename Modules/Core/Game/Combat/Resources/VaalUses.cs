@@ -201,8 +201,10 @@ public static partial class Game
             || paid.Effect != effect || paid.Action != player.ActionCount || paid.Epoch != player.ProjectileEpoch
             || !VaalAdmissionCurrent(player, paid) || !PlayerActionCurrent(player, paid.Action)) return null;
         paid.Executed = true;
-        player.RecentEvents.Record(StatConditions.UsedVaalSkill, VaalResourceTime(player));
-        GrantVaalUseChargesLocked(player, VaalResourceTime(player));
+        double now = VaalResourceTime(player);
+        player.RecentEvents.Record(StatConditions.UsedVaalSkill, now);
+        RecordShepherdVaalUse(player, now);
+        GrantVaalUseChargesLocked(player, now);
         var stats = SupportedSkill(player, id).Stats;
         if (stats.GetValueOrDefault(Stat.SkillGrantElusiveWhenUsed) != 0)
             GrantVaalElusiveLocked(player);
