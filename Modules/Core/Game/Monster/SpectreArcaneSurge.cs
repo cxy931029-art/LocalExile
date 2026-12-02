@@ -2,41 +2,53 @@ using GameServer.Core.Protocol.Instance;
 
 public static partial class Game
 {
-    sealed record SpectreSurge(double Until, double ShownUntil);
-    static readonly RuleTable<GolemState.Golem, SpectreSurge> SpectreSurges = new();
+    sealed class AllyArcaneSurge(uint source)
+    {
+        public uint Source { get; } = source;
+        public readonly Dictionary<(int CastSpeed, int ManaRegen), double> Instances = [];
+        public (int CastSpeed, int ManaRegen, double Until) Shown;
+    }
+
+    static readonly RuleTable<object, AllyArcaneSurge> AllyArcaneSurges = new();
 
     static void GrantSpectreArcaneSurgeLocked(Player player, double now)
     {
         if (player.Summons.Fighters.Count == 0 || StatSourceValues(player).GetValueOrDefault(Stat.SpectresGainArcaneSurgeWhenYouDo) == 0)
             return;
-        double until = now + ArcaneSurgeSeconds;
         foreach (var fighter in player.Summons.Fighters.Values)
         {
             if (fighter.Definition.Kind != "Spectre" || fighter.Monster.SummonerId is not null
                 || fighter.Monster.Dead || fighter.Monster.Life == 0) continue;
-            SpectreSurges.TryGetValue(fighter, out var previous);
-            if (previous is not null && previous.Until >= until) continue;
-            double shown = previous?.ShownUntil ?? 0;
-            if (previous is null || previous.Until <= now || until - shown >= ArcaneSurgeRepresentSeconds)
-            {
-                player.Area.Buffs.Set(fighter.Id, new(ArcaneSurgeBuffRow, player.Id, U68: Buff.Seconds(ArcaneSurgeSeconds)));
-                shown = until;
-            }
-            SpectreSurges.AddOrUpdate(fighter, new(until, shown));
+            GrantAllyArcaneSurgeLocked(player, fighter.Monster, fighter.Id, now, ArcaneSurgeCastSpeed, ArcaneSurgeManaRegen);
             player.Summons.RefreshAt = 0;
         }
     }
 
-    static bool SpectreArcaneSurgeActiveLocked(Player player, GolemState.Golem fighter, double now)
+    static void GrantAllyArcaneSurgeLocked(Player player, object ally, uint id, double now, int castSpeed, int manaRegen)
     {
-        if (!SpectreSurges.TryGetValue(fighter, out var surge)) return false;
-        if (now < surge.Until) return true;
-        ClearSpectreArcaneSurgeLocked(player, fighter);
-        return false;
+        var surge = AllyArcaneSurges.GetValue(ally, _ => new(player.Id));
+        RememberArcaneSurge(surge.Instances, now, now + ArcaneSurgeSeconds, castSpeed, manaRegen);
+        AllyArcaneSurgeAt(player, ally, id, now);
     }
 
-    static void ClearSpectreArcaneSurgeLocked(Player player, GolemState.Golem fighter)
+    static (int CastSpeed, int ManaRegen, double Until) AllyArcaneSurgeAt(Player player, object ally, uint id, double now)
     {
-        if (SpectreSurges.Remove(fighter)) player.Area.Buffs.Clear(fighter.Id, ArcaneSurgeBuffRow, player.Id);
+        if (!AllyArcaneSurges.TryGetValue(ally, out var surge)) return (0, 0, double.NegativeInfinity);
+        var active = StrongestArcaneSurge(surge.Instances, now);
+        if (active.Until <= now)
+            ClearAllyArcaneSurgeLocked(player, ally, id);
+        else if (surge.Shown.Until <= now || surge.Shown.CastSpeed != active.CastSpeed
+            || surge.Shown.ManaRegen != active.ManaRegen || active.Until - surge.Shown.Until >= ArcaneSurgeRepresentSeconds)
+        {
+            player.Area.Buffs.Set(id, new(ArcaneSurgeBuffRow, surge.Source, U68: Buff.Seconds(active.Until - now)));
+            surge.Shown = active;
+        }
+        return active;
+    }
+
+    static void ClearAllyArcaneSurgeLocked(Player player, object ally, uint id)
+    {
+        if (AllyArcaneSurges.TryGetValue(ally, out var surge) && AllyArcaneSurges.Remove(ally))
+            player.Area.Buffs.Clear(id, ArcaneSurgeBuffRow, surge.Source);
     }
 }
