@@ -90,7 +90,14 @@ public static partial class Game
     public static bool TryPoisonOnHitLocked(Player player, SpawnedMonster target, DamagePacket mitigated,
         bool spell, bool critical, IReadOnlyDictionary<uint, int> playerStats, IReadOnlyDictionary<uint, int>? skill,
         MonsterPoisons.Settings settings, double now, Random random, SkillPoisonStats poisonSkill, out double perSecond, out double seconds,
-        bool playerOwned = true, bool? cursedBeforeHit = null, int lightningSkillChance = 0)
+        bool playerOwned = true, bool? cursedBeforeHit = null) =>
+        TryPoisonOnHitLocked(player, target, mitigated, spell, critical, playerStats, skill, settings, now, random,
+            poisonSkill, out perSecond, out seconds, playerOwned, cursedBeforeHit, lightningSkillChance: 0);
+
+    static bool TryPoisonOnHitLocked(Player player, SpawnedMonster target, DamagePacket mitigated,
+        bool spell, bool critical, IReadOnlyDictionary<uint, int> playerStats, IReadOnlyDictionary<uint, int>? skill,
+        MonsterPoisons.Settings settings, double now, Random random, SkillPoisonStats poisonSkill,
+        out double perSecond, out double seconds, bool playerOwned, bool? cursedBeforeHit, int lightningSkillChance)
     {
         perSecond = seconds = 0;
         if (target.Dead || target.Life == 0 || settings.OnlyFromCrit && !critical) return false;
