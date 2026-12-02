@@ -1366,9 +1366,8 @@ public static partial class Game
         if (totem && Get(Stat.StygianSpireTotemDamagePlusPctFinalPerMaximumTotem) is int totemMore and not 0)
             raw = raw.Scale(Math.Max(0, 1 + totemMore * (double)TotemAllowance(player, gem.Effect, own: gem.Stats, stats) / 100));
         // Phase Run's damage buff: more physical damage for the player's own melee attacks (a totem's are not its own).
-        if (attack && !totem && types.Contains(19) && Get(Stat.PhaseRunMeleePhysicalDamagePlusPctFinal) is int phase and not 0)
-            raw = raw.Add(GameServer.Core.World.DamageType.Physical,
-                raw[GameServer.Core.World.DamageType.Physical].Scale(Math.Max(-1, phase / 100.0)));
+        if (attack && !totem && types.Contains(19))
+            raw = PhaseRunMeleePhysical(raw, Get(Stat.PhaseRunMeleePhysicalDamagePlusPctFinal));
         // The Frenzy gem's "5% more Attack Damage per Frenzy Charge": its hit and the ailments from it.
         if (attack && Get(Stat.FrenzySkillAttackDamagePlusPctFinalPerFrenzyCharge) is int frenzyMore and not 0)
             raw = raw.Scale(Math.Max(0, 1 + (double)frenzyMore * Get(Stat.CurrentFrenzyCharges) / 100));
