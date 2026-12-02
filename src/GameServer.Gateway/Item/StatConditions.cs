@@ -649,7 +649,7 @@ public static class StatConditions
         ("have_used_a_minion_skill", UsedMinionSkill, false), ("used_a_minion_skill", UsedMinionSkill, false),
         ("player_minion_died", OwnedMinionDied, false), ("crit_with_a_herald_skill", CritWithHerald, false),
         ("cast_a_mark_spell", CastMarkSpell, false), ("cast_a_spell", CastSpell, false), ("cast_spell", CastSpell, false),
-        ("attacked", Attacked, false), ("impaled", Impaled, false), ("taken_damage", TakenDamage, false),
+        ("attacked", Attacked, false), ("impaled", Impaled, false), ("taken_damage", TakenAnyDamage, false),
         ("inflicted_exposure", InflictedExposure, false), ("stunned_an_enemy", StunnedEnemy, false),
         ("enemy_frozen", FrozeEnemy, false),
         ("swapped_stance", ChangedStance, false), ("changed_stances", ChangedStance, false),
@@ -668,7 +668,8 @@ public static class StatConditions
     public const string HitUniqueEnemy = "hit_unique_enemy";
     public const string SummonedTotem = "summoned_totem";
     public const string CastSpell = "cast_spell", Attacked = "attacked", Impaled = "impaled",
-        TakenDamage = "Item.DamagedByHit", TakenSpellDamage = "taken_spell_damage", InflictedExposure = "inflicted_exposure",
+        TakenDamage = "Item.DamagedByHit", TakenAnyDamage = "taken_damage",
+        TakenSpellDamage = "taken_spell_damage", InflictedExposure = "inflicted_exposure",
         StunnedEnemy = "stunned_an_enemy", CastMarkSpell = "cast_a_mark_spell";
     public const string OwnedMinionDied = "player_minion_died";
     public const string UsedMinionSkill = "used_minion_skill";
