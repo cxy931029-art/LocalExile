@@ -368,7 +368,7 @@ public sealed class LegionTests
         {
             Assert.True(f.Squads.Where(q => q.Tier == 2).Sum(q => q.Count) >= 7);
             Assert.Equal(1, f.Squads.Where(q => q.Tier == 3).Sum(q => q.Count)); // Face Off: both armies spawn a General
-            Assert.Single(f.Chests.Where(c => c.WarHoard));
+            Assert.Single(f.Chests, c => c.WarHoard);
             Assert.False(f.Chests[^1].WarHoard); // War Supplies appends one ordinary chest.
             Assert.All(f.Chests, c => Assert.True(c.Rewards!.Length >= (c.WarHoard ? 3 : 2))); // Pillaged Treasures
             Assert.All(f.Squads.Where(q => q.Tier == 2), q => Assert.All(q.Rewards!, r => Assert.Equal(4, r.Length))); // Base reward plus both grants.
