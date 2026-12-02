@@ -61,6 +61,7 @@ public static partial class Game
             QueueGroundArtLocked(player, FlaskGrounds.Kind.ConsecratedGround, at, radius), enemyTaken)
         {
             AdditionalLingerMs = lingerMs,
+            MaximumChaosResistance = playerStats.GetValueOrDefault(Stat.YourConsecratedGroundGrantsMaxChaosResistancePlus),
             GrantsShieldRegeneration = playerStats.GetValueOrDefault(Stat.ConsecratedGroundAlliesRecoverEsAsWellAsLifeFromLifeRegeneration) != 0,
             ShieldRegenerationLingerMs = playerStats.GetValueOrDefault(Stat.YourConsecratedGroundEffectLingersForMsAfterLeavingTheArea),
         };
@@ -316,13 +317,32 @@ public static partial class Game
         state.StopTickerIfIdle();
     }
 
+    static IEnumerable<FlaskGrounds.Ground> CoveringConsecratedGrounds(Player player, double now, (int X, int Y) here)
+    {
+        // Fresh grounds cover their cells before the zone publishes its members.
+        foreach (var owner in AreaPlayers(player))
+        {
+            if (owner.Closed || owner.LeavingArea || !ReferenceEquals(owner.Area, player.Area)) continue;
+            foreach (var ground in owner.FlaskGrounds.Grounds)
+                if (ground.Kind == FlaskGrounds.Kind.ConsecratedGround
+                    && ground.Ends > now && ground.SourceAlive?.Invoke(now) != false && ground.Covers(here))
+                    yield return ground;
+        }
+    }
+
+    static int ConsecratedMaximumChaosResistance(Player player)
+    {
+        double now = AreaTime(player);
+        int strongest = 0;
+        foreach (var ground in CoveringConsecratedGrounds(player, now, player.Walk.Position(now)))
+            strongest = Math.Max(strongest, ground.MaximumChaosResistance);
+        return strongest;
+    }
+
     static void UpdateConsecratedGroundCoverage(Player player, double now, (int X, int Y) here, bool alive)
     {
         var state = player.FlaskGrounds;
-        // Fresh grounds cover their cells before the zone publishes its members.
-        var covering = AreaPlayers(player).Where(owner => !owner.Closed && !owner.LeavingArea && ReferenceEquals(owner.Area, player.Area))
-            .SelectMany(owner => owner.FlaskGrounds.Grounds.Where(g => g.Kind == FlaskGrounds.Kind.ConsecratedGround
-                && g.Ends > now && g.SourceAlive?.Invoke(now) != false && g.Covers(here)));
+        var covering = CoveringConsecratedGrounds(player, now, here);
         bool wasCurseImmune = state.CurseImmune;
         bool hadShieldRegeneration = state.ShieldRegeneration;
         int previousRegen = state.EnhancedLifeRegenerationPerMinutePct;
