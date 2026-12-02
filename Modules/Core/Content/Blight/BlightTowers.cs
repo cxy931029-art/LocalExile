@@ -153,7 +153,8 @@ public static class BlightTowers
         bool lightning = monster.Effects[Stat.IsBlightLightningMonster] > 0;
         bool physical = monster.Effects[Stat.IsBlightPhysicalMonster] > 0;
         bool fire = monster.Effects[Stat.IsBlightFireMonster] > 0;
-        if (!cold && !lightning && !physical && !fire && monster.Effects[Stat.IsBlightChaosMonster] == 0)
+        bool minion = monster.Effects[Stat.IsBlightChaosMonster] > 0;
+        if (!cold && !lightning && !physical && !fire && !minion)
             return IsImmune(d, lane, family);
         return family switch
         {
@@ -161,6 +162,7 @@ public static class BlightTowers
             TowerFamily.Lightning => lightning,
             TowerFamily.Physical => physical,
             TowerFamily.Fire => fire,
+            TowerFamily.Minion => minion,
             _ => false,
         };
     }

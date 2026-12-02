@@ -146,7 +146,11 @@ public static partial class Game
         if ((supported is not null || player.Minions.Owns(id, m))
             && GolemStat(player.Golems.OwnerStats, Stat.MinionDealNoNonColdDamage) != 0)
             offense = DamagePacket.Empty.Add(DamageType.Cold, offense[DamageType.Cold]);
-        if (m.BlightTowerDamageMore is double towerMore && towerMore != 1) offense = offense.Scale(towerMore);
+        if (m.BlightTowerDamageMore is double towerMore)
+        {
+            if (t.Effects[Stat.IsBlightChaosMonster] > 0) towerMore *= 0.01;
+            if (towerMore != 1) offense = offense.Scale(towerMore);
+        }
         var damageRoll = offense.Roll(random, effects[Stat.BaseExtraDamageRolls]);
         var rolled = default(HitRollModifiers).Against(t, now).ApplyDamageMultiplier(damageRoll, random);
         var mitigated = MitigateMonsterHit(t, rolled, now, profile?.Penetration ?? default,
