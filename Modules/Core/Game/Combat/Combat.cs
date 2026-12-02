@@ -2897,22 +2897,7 @@ public static partial class Game
                 return;
             double now = ProjectileWorldTime(player);
             origin = player.Walk.Position(now);
-            var own = SupportedSkill(player, skillId).Stats;
-            var playerStats = CharacterPlayerStats(player);
-            int travelPct = GolemStat(own, Stat.SkillMaximumTravelDistancePlusPct)
-                + GolemStat(playerStats, Stat.SkillMaximumTravelDistancePlusPct);
-            var resolvedAim = aim;
-            if (targetId is uint tid && player.Area.Monsters.TryGetValue(tid, out var target)
-                && !target.Dead && target.Life > 0 && target.Variety is { ObjectSize: >= 1 and <= 128 } variety)
-            {
-                var targetPos = target.Walk.Position(now);
-                if (InstantLocationSkill.ObjectAim(origin, targetPos, 1, variety.ObjectSize - 1) is { } trace)
-                    resolvedAim = trace.End;
-                else
-                    resolvedAim = targetPos;
-            }
-            if (!InstantLocationSkill.TryResolveLanding(player, origin, resolvedAim, travelPct, allowTerrainFallback: true, out landing))
-                landing = origin;
+            landing = WintryBlastLanding(player, skillId, origin, aim, targetId, now);
             if (landing != origin)
                 player.Walk.Teleport(landing.X, landing.Y, now);
         }
@@ -2920,6 +2905,53 @@ public static partial class Game
             await AreaSkillHit(player, skillId, gem, centre, centre, immediate: true,
                 actionToken: actionToken, cooldownUse: cooldownUse, criticalRoll: criticalRoll,
                 repeat: repeat, sacrifice: sacrifice, damageMore: damageMore);
+    }
+
+    static (int X, int Y) WintryBlastLanding(Player player, ushort skillId, (int X, int Y) origin,
+        (int X, int Y) aim, uint? targetId, double now)
+    {
+        var own = SupportedSkill(player, skillId).Stats;
+        var playerStats = CharacterPlayerStats(player);
+        int travelPct = GolemStat(own, Stat.SkillMaximumTravelDistancePlusPct)
+            + GolemStat(playerStats, Stat.SkillMaximumTravelDistancePlusPct);
+        if (targetId is uint tid && player.Area.Monsters.TryGetValue(tid, out var target)
+            && !target.Dead && target.Life > 0 && target.Variety is { ObjectSize: >= 1 and <= 128 } variety)
+        {
+            var targetPos = target.Walk.Position(now);
+            aim = InstantLocationSkill.ObjectAim(origin, targetPos, 1, variety.ObjectSize - 1)?.End ?? targetPos;
+        }
+        return InstantLocationSkill.TryResolveLanding(player, origin, aim, travelPct, allowTerrainFallback: true, out var landing)
+            ? landing : origin;
+    }
+
+    static Action PrepareTriggeredWintryBlast(Player player, ProjectileSession session,
+        (ushort Id, int Effect, string Name, int Level, int Quality, uint Gem) gem,
+        (int X, int Y) aim, uint targetId, Func<bool> current)
+    {
+        var sacrifice = new SacrificeUse(player, gem.Id, gem.Effect, gem.Gem, triggered: true);
+        var critical = CaptureSkillCriticalRoll(player, gem.Id);
+        bool Current() => current() && sacrifice.Current && player.PlayerLife > 0 && !InTown(player);
+        return () => session.ScheduleContact(session.Runtime.Now, Current, () =>
+        {
+            double now = ProjectileWorldTime(player);
+            var origin = player.Walk.Position(now);
+            var landing = WintryBlastLanding(player, gem.Id, origin, aim, targetId == 0 ? null : targetId, now);
+            if (landing != origin)
+            {
+                player.Walk.Teleport(landing.X, landing.Y, now);
+                session.World(player.Id, InstanceProtocol.Teleport(player.Id, landing.X, landing.Y), "triggered Frostblink landing");
+            }
+            Hit(origin);
+            if (landing != origin) Hit(landing);
+        });
+
+        void Hit((int X, int Y) centre)
+        {
+            var hit = AreaSkillHit(player, gem.Id, gem, centre, centre, immediate: true, sequence: 0xffff,
+                criticalRoll: critical, sacrifice: sacrifice, triggeredCurrent: Current, scheduledSession: session);
+            if (!hit.IsCompleted) throw new InvalidOperationException("Scheduled Frostblink hit must not yield.");
+            hit.GetAwaiter().GetResult();
+        }
     }
 
     // Aura skills toggle: the first cast reserves their mana and puts their buff on the player, the next cast turns them
@@ -3263,7 +3295,7 @@ public static partial class Game
         var discharge = DischargeUseFor(player, gem.Effect, gem.Level, gem.Quality);
         bool darkBargain = IsDarkBargain(player, gem.Effect);
         bool arc = PlacedArcPayload(SkillsFor(player).EffectId(gem.Effect));
-        bool wintryBlast = SkillsFor(player).EffectId(gem.Effect) == "FrostblinkAltX";
+        bool wintryBlast = SkillsFor(player).EffectId(gem.Effect) == FrostblinkWintryBlastEffect;
         // Storm Call sets a marker at every landing (each repeat and cascade area) that strikes later (StormCall.cs).
         bool stormCall = IsStormCall(SkillsFor(player).EffectId(gem.Effect));
         var timedAreaCast = TimedAreaSpellEffect(SkillsFor(player).EffectId(gem.Effect)) ? CastMs(player, gem.Effect, skillId) : null;
