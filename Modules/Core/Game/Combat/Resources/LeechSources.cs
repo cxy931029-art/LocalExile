@@ -31,7 +31,8 @@ public sealed record LeechSources(DamagePacket Life, DamagePacket Mana, DamagePa
     // "X% of Overkill Damage is Leeched as Life" (Slayer's Endless Hunger): the share of a killing hit's damage beyond
     // the target's remaining Life.
     public int OverkillLifePct { get; init; }
-    internal static DamagePacket Coefficients(string pool, Func<uint, int> get, bool attack, Func<uint, int>? local)
+    internal static DamagePacket Coefficients(string pool, Func<uint, int> get, bool attack, Func<uint, int>? local,
+        bool secondary = false)
     {
         var result = DamagePacket.Empty;
         foreach (var type in DamageTypes.ConversionOrder)
@@ -42,7 +43,10 @@ public sealed record LeechSources(DamagePacket Life, DamagePacket Mana, DamagePa
             if (type is DamageType.Fire or DamageType.Cold or DamageType.Lightning)
                 coefficient += get(Stat.Of($"base_{pool}_leech_from_elemental_damage_permyriad"));
             if (pool == "life") coefficient += get(Stat.Of($"horrible_ugly_life_leech_from_{name}_damage_perhundredthousand")) / 10.0;
-            if (!attack) coefficient += get(Stat.Of($"base_{pool}_leech_from_spell_damage_permyriad"));
+            if (!attack)
+            {
+                if (!secondary) coefficient += get(Stat.Of($"base_{pool}_leech_from_spell_damage_permyriad"));
+            }
             else
             {
                 coefficient += get(Stat.Of($"base_{pool}_leech_from_attack_damage_permyriad"))
@@ -72,8 +76,8 @@ public sealed record LeechSources(DamagePacket Life, DamagePacket Mana, DamagePa
         long shieldOnHit = get(attack ? Stat.EnergyShieldGainPerTarget : Stat.EnergyShieldGainedOnSpellHit);
         var gain = (Positive(lifeOnHit + get(Stat.LifeGainPerTargetHitWhileAffectedByVitality)), Positive(manaOnHit),
             Positive(shieldOnHit + get(Stat.EnergyShieldGainPerTargetHitWhileAffectedByDiscipline)));
-        return new(Coefficients("life", get, attack, local), Coefficients("mana", get, attack, local),
-            Coefficients("energy_shield", get, attack, local))
+        return new(Coefficients("life", get, attack, local, secondary), Coefficients("mana", get, attack, local, secondary),
+            Coefficients("energy_shield", get, attack, local, secondary))
         {
             Attack = attack, Spell = spell, GainOnHit = gain, OverkillLifePct = Math.Max(0, get(Stat.LifeLeechOnOverkillDamagePct)),
             WeaponLifeLeechInstant = attack && Local(Stat.LocalLifeLeechIsInstant) != 0,
