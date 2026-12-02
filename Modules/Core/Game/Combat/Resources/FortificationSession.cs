@@ -26,6 +26,7 @@ public sealed class FortificationSession
     void Bump() { Revision++; Changed?.Invoke(); }
     public ushort Buff;
     double accountedStackSeconds, regenerationPerStack, recovery;
+    public double RecoveryRate => Value.Current * regenerationPerStack;
     double? snapshotTime;
     public void SetExpiryRate(double now, double rate)
     {
