@@ -1121,14 +1121,21 @@ public static partial class Game
         }
         var merged = main.Seconds > 0 ? main : second;
         if (merged.Seconds <= 0) return MonsterPoisons.Settings.None;
-        MonsterIgnites.DamageRanges? againstVines = null;
-        if (main.AllDamageAgainstVines is not null || second.AllDamageAgainstVines is not null)
-        {
-            var a = main.AllDamageAgainstVines ?? new(main.Min, main.Max, main.CriticalMin, main.CriticalMax);
-            var b = second.AllDamageAgainstVines ?? new(second.Min, second.Max, second.CriticalMin, second.CriticalMax);
-            againstVines = new((a.Min * mainMore + b.Min) * dualMore, (a.Max * mainMore + b.Max) * dualMore,
+        MonsterIgnites.DamageRanges Merge(MonsterIgnites.DamageRanges a, MonsterIgnites.DamageRanges b) =>
+            new((a.Min * mainMore + b.Min) * dualMore, (a.Max * mainMore + b.Max) * dualMore,
                 (a.CriticalMin * mainMore + b.CriticalMin) * dualMore, (a.CriticalMax * mainMore + b.CriticalMax) * dualMore);
+        MonsterPoisons.ContactPoisonRanges RangesFor(int condition)
+        {
+            var a = main.RangesFor(condition);
+            var b = second.RangesFor(condition);
+            return new(Merge(a.Regular, b.Regular), a.AgainstVines is null && b.AgainstVines is null
+                ? null : Merge(a.AgainstVines ?? a.Regular, b.AgainstVines ?? b.Regular));
         }
+        var baseRanges = RangesFor(0);
+        MonsterPoisons.ContactPoisonRanges?[]? conditionalRanges =
+            main.TargetConditions is null && second.TargetConditions is null
+                ? null : [null, RangesFor(MonsterPoisons.FreshTarget), RangesFor(MonsterPoisons.BleedingTarget),
+                    RangesFor(MonsterPoisons.FreshTarget | MonsterPoisons.BleedingTarget)];
         return merged with
         {
             Min = (main.Min * mainMore + second.Min) * dualMore,
@@ -1138,7 +1145,8 @@ public static partial class Game
             WeaponChance = Math.Max(main.WeaponChance, second.WeaponChance),
             AllDamageWithWeapon = main.AllDamageWithWeapon || second.AllDamageWithWeapon,
             AdditionalWithWeapon = Math.Max(main.AdditionalWithWeapon, second.AdditionalWithWeapon),
-            AllDamageAgainstVines = againstVines,
+            AllDamageAgainstVines = baseRanges.AgainstVines,
+            TargetConditions = conditionalRanges,
         };
     }
 
@@ -1183,7 +1191,7 @@ public static partial class Game
         long ailmentIncrease = additionalIncreased + modifiers.AilmentIncrease + tsEffects.AilmentIncreased;
         var ignite = DefaultAttackIgnite(player, playerStats, weapon, ailmentIncrease, conversion, rating, tsEffects);
         var bleed = DefaultAttackBleed(player, playerStats, weapon, ailmentIncrease, conversion, rating, tsEffects);
-        var poison = DefaultAttackPoison(player, playerStats, weapon, ailmentIncrease, conversion, rating, tsEffects,
+        var poison = DefaultAttackPoisonForContact(player, playerStats, weapon, ailmentIncrease, conversion, rating, tsEffects,
             contact.FreshPoisonIncrease, contact.PoisonDotMultiplierPlus);
         double ailmentMore = modifiers.AilmentMore * tsEffects.GeneralMoreFactor;
         if (ailmentMore != 1)

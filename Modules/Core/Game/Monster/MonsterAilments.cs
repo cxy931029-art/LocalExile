@@ -579,6 +579,8 @@ public static partial class Game
         bool meleeStrike = false, bool maceOrSceptreContact = false)
     {
         bool owned = ownHit ?? playerHit;
+        if (poison.TargetConditions is not null)
+            poison = poison.ForTarget(m.Poisons.Stacks(now) == 0, m.Bleeds.IgnitedAt(now));
         if (critical && owned && m is { Hostile: true, Life: 0, Dead: true })
             m.KilledWithCriticalItemRarityPct = ActorScale.Saturate((long)Player(Stat.KilledMonsterDroppedItemRarityPlusPctOnCrit)
                 + Skill(Stat.KilledMonsterDroppedItemRarityPlusPctOnCrit));
@@ -980,46 +982,9 @@ public static partial class Game
             if (RandomRolls.Chance(chance, 100, random)) GrantTimedUnholyMightLocked(player, now, 4);
         }
         double poisonUntilBefore = m.Poisons.Until;
-        var effectivePoison = poison;
-        if (effectivePoison.Seconds > 0 && (effectivePoison.Max > 0 || effectivePoison.CriticalMax > 0
-            || effectivePoison.AllDamageAgainstVines is not null))
-        {
-            if (owned)
-                effectivePoison = RepeatAilment(effectivePoison, Slayer.DamageMore(Player, m.Rarity == MonsterRarity.Unique));
-            double poisonScale = 1;
-            if (!effectivePoison.FreshTargetIncreaseApplied && poisonStacksBefore == 0
-                && (long)Player(Stat.PoisonOnNonPoisonedEnemiesDamagePlusPct) + Skill(Stat.PoisonOnNonPoisonedEnemiesDamagePlusPct) is long freshPct and not 0)
-            {
-                long baseIncreased = 100L + Player(Stat.DamagePlusPct) + Skill(Stat.DamagePlusPct)
-                    + Player(Stat.OnWeaponGlobalDamagePlusPct) + Skill(Stat.OnWeaponGlobalDamagePlusPct)
-                    + Player(Stat.DamageOverTimePlusPct) + Skill(Stat.DamageOverTimePlusPct)
-                    + Player(Stat.BaseAilmentDamagePlusPct) + Skill(Stat.BaseAilmentDamagePlusPct)
-                    + Player(Stat.ChaosDamagePlusPct) + Skill(Stat.ChaosDamagePlusPct)
-                    + Player(Stat.ChaosDamageOverTimePlusPct) + Skill(Stat.ChaosDamageOverTimePlusPct)
-                    + Player(Stat.BasePoisonDamagePlusPct) + Skill(Stat.BasePoisonDamagePlusPct)
-                    + (!spell ? (long)Player(Stat.AttackAilmentDamagePlusPct) + Skill(Stat.AttackAilmentDamagePlusPct) : 0);
-                if (baseIncreased > 0)
-                    poisonScale *= Math.Max(0, (baseIncreased + freshPct) / (double)baseIncreased);
-            }
-            double nonCritScale = poisonScale, critScale = poisonScale;
-            if (!effectivePoison.BleedingTargetMultiplierApplied && m.Bleeds.IgnitedAt(now)
-                && Player(Stat.KeystoneAilmentCrit) == 0 && Skill(Stat.KeystoneAilmentCrit) == 0
-                && (long)Player(Stat.PoisonDotMultiplierPlusVsBleedingEnemies) + Skill(Stat.PoisonDotMultiplierPlusVsBleedingEnemies) is long bleedMulti and not 0)
-            {
-                long baseMulti = 100L + Player(Stat.DotMultiplierPlus) + Skill(Stat.DotMultiplierPlus)
-                    + Player(Stat.ChaosDotMultiplierPlus) + Skill(Stat.ChaosDotMultiplierPlus)
-                    + Player(Stat.AilmentDotMultiplierPlus) + Skill(Stat.AilmentDotMultiplierPlus)
-                    + Player(Stat.PoisonDotMultiplierPlus) + Skill(Stat.PoisonDotMultiplierPlus)
-                    + (spell ? (long)Player(Stat.PoisonDotMultiplierPlusWithSpells) + Skill(Stat.PoisonDotMultiplierPlusWithSpells) : 0);
-                long critBonus = Player(Stat.KeystoneElementalOverload) == 0 && Skill(Stat.KeystoneElementalOverload) == 0
-                    ? (long)Player(Stat.CriticalAilmentDotMultiplierPlus) + Skill(Stat.CriticalAilmentDotMultiplierPlus)
-                        + Player(Stat.CriticalPoisonDotMultiplierPlus) + Skill(Stat.CriticalPoisonDotMultiplierPlus) : 0;
-                if (baseMulti > 0) nonCritScale *= Math.Max(0, (baseMulti + bleedMulti) / (double)baseMulti);
-                if (baseMulti + critBonus > 0) critScale *= Math.Max(0, (baseMulti + critBonus + bleedMulti) / (double)(baseMulti + critBonus));
-            }
-            if (nonCritScale != 1 || critScale != 1)
-                effectivePoison = effectivePoison.ScaleDamage(nonCritScale, critScale);
-        }
+        var effectivePoison = owned && poison.Seconds > 0
+            ? RepeatAilment(poison, Slayer.DamageMore(Player, m.Rarity == MonsterRarity.Unique))
+            : poison;
         int lightningPoison = owned
             ? ActorScale.Saturate((long)Player(Stat.LightningSkillsChanceToPoisonOnHitPct) + Skill(Stat.LightningSkillsChanceToPoisonOnHitPct))
             : 0;
