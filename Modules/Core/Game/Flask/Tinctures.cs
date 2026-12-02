@@ -636,6 +636,7 @@ public static partial class Game
     public static void TinctureOnWeaponHitLocked(Player player, IReadOnlyDictionary<uint, int> playerStats,
         SpawnedMonster target, uint targetLifeBefore, double now, Random? random = null)
     {
+        if (target.Invulnerable) return;
         var effects = player.TinctureEffects;
         if (!effects.AnyEffective) return;
         if (TinctureStat(playerStats, "tincture_applied") == 0) return;
@@ -656,7 +657,7 @@ public static partial class Game
             if (ashSeconds > 0 && targetLifeBefore == target.MaxLife)
                 target.CoveredInAshUntil = Math.Max(target.CoveredInAshUntil, now + ashSeconds);
             int vines = Get("chance_to_apply_grasping_vines_on_tinctured_weapon_hit_%");
-            if (vines > 0 && !target.Invulnerable && RandomRolls.Chance(vines, 100, random))
+            if (vines > 0 && RandomRolls.Chance(vines, 100, random))
                 AddMonsterGraspingVineLocked(target, now);
         }
 
