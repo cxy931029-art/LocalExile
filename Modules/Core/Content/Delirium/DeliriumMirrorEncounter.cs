@@ -847,7 +847,7 @@ public sealed class DeliriumMirrorEncounter
                             maxDepth = Math.Max(maxDepth, state.DepthAt(pos.X, pos.Y));
                         }
                     }
-                    if (anyInFog)
+                    if (anyInFog || state.Wave.NeverDissipates)
                     {
                         state.DepthPercent = Math.Max(state.DepthPercent, maxDepth);
                         state.OutOfFogSeconds = 0f;
@@ -856,7 +856,7 @@ public sealed class DeliriumMirrorEncounter
                             state.LastTimerSeconds = 0;
                             timerChange = 0;
                         }
-                        if (!state.FogPaused && nowTime >= state.NextSpawnAt && state.Monsters.Count < MaxActiveMonsters && state.Spawned < MaxSpawnTotal)
+                        if (anyInFog && !state.FogPaused && nowTime >= state.NextSpawnAt && state.Monsters.Count < MaxActiveMonsters && state.Spawned < MaxSpawnTotal)
                         {
                             state.NextSpawnAt = nowTime + SpawnIntervalSeconds;
                             shouldSpawn = true;
