@@ -3683,6 +3683,7 @@ public static partial class Game
             ConsecrateOnBlockLocked(player, now, stats);
             DesecrateOnBlockLocked(player, now, stats);
             VulnerabilityOnBlockLocked(player, m, now, stats);
+            CreateTarOnBlockLocked(player, now, stats);
         }
         if (attackHit) ChilledGroundWhenHitByAttackLocked(player, now, stats);
         SmokeCloudWhenHitLocked(player, now, stats);
