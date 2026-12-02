@@ -29,8 +29,9 @@ public static partial class Game
 
         double dps = ColdSpellDamageOverTime(skill, Get);
         int radius = SkillArea.Radius(BondBeamRadius, Get, spell: true);
+        double time = ProjectileWorldTime(player);
         ulong source = ((ulong)player.Id << 32) | link.Target;
-        dps *= LifetapDamageOverTimeMore(player, ProjectileWorldTime(player), skill.GetValueOrDefault);
+        dps *= LifetapDamageOverTimeMore(player, time, skill.GetValueOrDefault);
         if (Get(Stat.SpellDamageModifiersApplyToSkillDot) != 0)
             dps *= PlayerHitDamage.SpellDamageMore(playerStats.GetValueOrDefault, DamageTypeHistory.Cold);
         dps = new SkillDamageContext(SkillHitKind.Spell, playerStats).OverTime(new(DamageType.Cold, dps, seconds)).DamagePerSecond;
