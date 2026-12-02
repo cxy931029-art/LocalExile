@@ -3807,6 +3807,8 @@ public static partial class Game
             IgniteChance = (int)Math.Min(100, (long)skill.IgniteChance + ignite),
             FreezeChance = (int)Math.Min(100, (long)skill.FreezeChance + freeze),
             ShockChance = (int)Math.Min(100, (long)skill.ShockChance + shock),
+            IgniteDurationIncreasePct = ActorScale.Saturate((long)skill.IgniteDurationIncreasePct + e[Stat.IgniteDurationPlusPct]),
+            ShockEffectIncreasePct = ActorScale.Saturate((long)skill.ShockEffectIncreasePct + e[Stat.ShockEffectPlusPct]),
             PhysicalDamageCanChill = skill.PhysicalDamageCanChill || e[Stat.PhysicalDamageCanChill] != 0,
             AllDamageCanIgnite = skill.AllDamageCanIgnite || all || e[Stat.AllDamageCanIgnite] != 0,
             AllDamageCanFreeze = skill.AllDamageCanFreeze || all || e[Stat.AllDamageCanFreeze] != 0,
