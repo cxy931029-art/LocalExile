@@ -187,6 +187,8 @@ public sealed partial class DeliriumModule
         25 => t.Cluster is not null || (t.Id.Contains("/CurrencyAfflictionOrb", StringComparison.Ordinal)
             && !t.Id.Contains("Harbinger", StringComparison.Ordinal)
             && !t.Id.Contains("Prophecies", StringComparison.Ordinal)
+            && t.Id is not ("Metadata/Items/Currency/CurrencyAfflictionOrbTalismans"
+                or "Metadata/Items/Currency/CurrencyAfflictionOrbIncubators")
             && !t.Id.Contains("HardMode", StringComparison.Ordinal)),
         _ => false,
     };
