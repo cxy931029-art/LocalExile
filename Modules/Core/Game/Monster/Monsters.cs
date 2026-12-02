@@ -3682,6 +3682,7 @@ public static partial class Game
         {
             ConsecrateOnBlockLocked(player, now, stats);
             DesecrateOnBlockLocked(player, now, stats);
+            VulnerabilityOnBlockLocked(player, m, now, stats);
         }
         BarkskinOnEnemyHitLocked(player, attackHit, spellHit, now, stats);
         GameEvents.RunMonsterHitPlayer(player, id, m, now);
