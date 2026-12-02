@@ -75,7 +75,7 @@ public static partial class Game
     {
         int rate = GolemStat(minion.Own, GuardianDamage);
         if (rate <= 0 || !GuardianBlessingTimes.TryGetValue(player, out var timing) || to <= timing.Started
-            || !player.Auras.TryGetValue(timing.Skill, out var aura) || aura.Buff != timing.Buff || !aura.AffectsSelf
+            || !player.Auras.TryGetValue(timing.Skill, out var aura) || aura.Buff != timing.Buff
             || !MatchesGuardianBlessing(player, minion, timing.Link)) return 0;
 
         var carry = GuardianBlessingCarries.GetOrCreateValue(minion);
