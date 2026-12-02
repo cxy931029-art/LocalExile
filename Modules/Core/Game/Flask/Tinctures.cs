@@ -676,7 +676,7 @@ public static partial class Game
 
         // The Battle Within: gain Mana Burn stacks on weapon hit.
         int gain = Get("toxicity_stacks_gained_on_hit_with_tinctured_weapons");
-        if (gain <= 0) return;
+        if (gain <= 0 || RandomRolls.Chance(Get("chance_to_not_gain_tincture_toxicity_%"), 100, AreaRng(player))) return;
         int next = effects.AddBurnStacks(gain);
         int deactivateAt = Get("tinctures_deactivate_on_reaching_X_toxicity");
         if (deactivateAt > 0 && next >= deactivateAt)
