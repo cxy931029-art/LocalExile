@@ -362,15 +362,20 @@ public static partial class Game
 
     static bool BlindedAtDamageTime(Player viewer, SpawnedMonster source, double at) =>
         source.Mods.Effects[Stat.CannotBeBlinded] == 0
+        && (BlindSourceDeathTime(source) is not double death || at < death)
         && (source.RampageBlindFrom <= at && at < source.RampageBlindUntil
             || TimedBlindsFromArea(viewer, source).Any(blind => blind.ActiveAt(at))
             || !source.Dead && (SandstormBlindLess(source) > 0 || AreaPlayers(viewer).Any(owner =>
                 ReferenceEquals(owner.Area, viewer.Area) && !owner.Closed && !owner.LeavingArea && owner.PlayerLife > 0
                 && HasAreaBlind(owner, source.ObjectId) && BlindEffectLess(StatSourceValues(owner)) > 0)));
 
+    static double? BlindSourceDeathTime(SpawnedMonster source) =>
+        source.Dead || source.Life == 0 ? source.LastLifeEndedAt : null;
+
     static IEnumerable<double> BlindDamageBoundaries(Player viewer, uint sourceId, double from, double until)
     {
         if (!viewer.Area.Monsters.TryGetValue(sourceId, out var source)) yield break;
+        if (BlindSourceDeathTime(source) is double death && from < death && death < until) yield return death;
         if (from < source.RampageBlindFrom && source.RampageBlindFrom < until) yield return source.RampageBlindFrom;
         if (from < source.RampageBlindUntil && source.RampageBlindUntil < until) yield return source.RampageBlindUntil;
         foreach (var blind in TimedBlindsFromArea(viewer, source))
