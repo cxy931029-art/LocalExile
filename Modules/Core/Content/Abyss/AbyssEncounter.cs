@@ -1055,7 +1055,36 @@ public sealed partial class AbyssEncounter
             drops.Add(eye);
         drops.AddRange(dropsFor.Container(state.Level, count - drops.Count, AbyssTables.ChestRarityPct,
             state.Random, type => JewelleryClasses.Contains(type.Class)));
+        var stats = AreaLeagueStats(player);
+        var rolls = RollsFor(player);
+        int corruptedChance = stats.GetValueOrDefault(Stat.MapAbyssJewelsPctChanceToDropCorruptedWithMoreMods);
+        for (int i = 0; i < drops.Count; i++)
+        {
+            var drop = drops[i];
+            if (drop.Type.Class != "AbyssJewel" || drop.Item.Corrupted || drop.Item.Rarity == ItemRarity.Unique
+                || !RandomRolls.Chance(corruptedChance, 100, state.Random)) continue;
+            var jewel = rolls.Roll(drop.Item, ItemRarity.Rare, state.Random, shape: (state.Random.Next(5, 7), 3));
+            if (jewel.Mods.Count(mod => mod.Section == ModSection.Explicit) >= 5)
+                drops[i] = new(jewel with { Corrupted = true, Identified = false }, drop.Type);
+        }
+        if (RandomRolls.Chance(stats.GetValueOrDefault(Stat.MapAbyssalTroveDropRareWithAbyssSocketChancePct), 100, state.Random)
+            && TroveSocketReward(ItemsFor(player), rolls, state.Level, state.Random) is { } socketed)
+            drops.Add(socketed);
         return drops;
+    }
+
+    static ItemDrops.Drop? TroveSocketReward(ItemCatalog items, ItemRolls rolls, int level, Random random)
+    {
+        if (items.Mods.ById("DelveAbyssJewelSocket1") is not { } mod || level < mod.Level || level > mod.MaxLevel)
+            return null;
+        var pool = items.All.Where(type => ItemDrops.Droppable(type) && type.DropLevel <= level
+            && type.Components.Contains("Sockets") && mod.WeightFor(type.Tags) > 0).ToArray();
+        if (pool.Length == 0) return null;
+        var type = ItemDrops.PickLevelWeighted(pool, level, random);
+        var item = ItemCatalog.Create(type, random: random) with { ItemLevel = (byte)level };
+        var rare = rolls.Roll(item, ItemRarity.Rare, random, guaranteed: mod) with { Identified = false };
+        var socketed = AbyssJewels.EquipmentSockets(rare, type, items, ItemModStats.Local(rare, items.Mods), random);
+        return socketed.Sockets.Any(socket => socket.Colour == SocketColour.Abyss) ? new(socketed, type) : null;
     }
 
     /// <summary>A reward item's cell: the layout's nearest walkable cell to <paramref name="aim"/>, else the nearest one to
