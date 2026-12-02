@@ -360,7 +360,12 @@ public sealed class MonsterIgnites
         TryApply(settings, critical, now, avoid, immune, random, damageTakenPct, out perSecond, null);
 
     public bool TryApply(Settings settings, bool critical, double now, int avoid, bool immune, Random random,
-        int damageTakenPct, out double perSecond, Player? spreadOwner, int physicalConversion = 0)
+        int damageTakenPct, out double perSecond, Player? spreadOwner) =>
+        TryApply(settings, critical, now, avoid, immune, random, damageTakenPct, out perSecond,
+            spreadOwner, physicalConversion: 0);
+
+    public bool TryApply(Settings settings, bool critical, double now, int avoid, bool immune, Random random,
+        int damageTakenPct, out double perSecond, Player? spreadOwner, int physicalConversion)
     {
         perSecond = 0;
         if (settings.NeverFromCrit) critical = false;
