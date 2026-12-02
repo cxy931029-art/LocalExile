@@ -49,17 +49,17 @@ public sealed class MonsterCurses(Action? changed = null)
     List<uint>? soulRecipients;
     List<(double From, double Until, int Percent)>? endedRegeneration;
 
-    internal IEnumerable<Curse> Applications => parallelHexes is { Count: > 0 } concurrent
+    public IEnumerable<Curse> Applications => parallelHexes is { Count: > 0 } concurrent
         ? All.Values.Concat(concurrent.Values) : All.Values;
 
-    internal Curse? FindApplication(uint caster, string effect, bool ignoresLimit)
+    public Curse? FindApplication(uint caster, string effect, bool ignoresLimit)
     {
         var key = (caster, effect);
         if (All.GetValueOrDefault(key) is { } primary && primary.IgnoresLimit == ignoresLimit) return primary;
         return ignoresLimit ? parallelHexes?.GetValueOrDefault(key) : null;
     }
 
-    internal Curse? ForPresentation(uint caster, string effect, bool dead, bool corpseConsumed)
+    public Curse? ForPresentation(uint caster, string effect, bool dead, bool corpseConsumed)
     {
         var key = (caster, effect);
         var primary = All.GetValueOrDefault(key);
@@ -80,6 +80,15 @@ public sealed class MonsterCurses(Action? changed = null)
         foreach (var curse in Applications)
             if (curse.Until > now) return true;
         return false;
+    }
+
+    public int CountActive(double now)
+    {
+        int count = 0;
+        foreach (var (key, curse) in All)
+            if (curse.Until > now || (parallelHexes?.GetValueOrDefault(key) is { } parallel && parallel.Until > now))
+                count++;
+        return count;
     }
 
     public bool PreventsCritical(double now)
@@ -232,7 +241,7 @@ public sealed class MonsterCurses(Action? changed = null)
     public void Remove(uint caster, string effect, double now)
     { if (End((caster, effect), now: now)) Rebuild(); }
 
-    internal bool RemoveApplication(Curse curse, double now)
+    public bool RemoveApplication(Curse curse, double now)
     {
         var current = FindApplication(curse.Caster, curse.Effect, curse.IgnoresLimit);
         if (current is null || current.Buff != curse.Buff) return false;

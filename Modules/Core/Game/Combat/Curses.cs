@@ -836,7 +836,7 @@ public static partial class Game
             else if (player.Area.Buffs.Has(id, maledictionRow, id))
                 player.Area.Buffs.Clear(id, maledictionRow, id);
         }
-        bool anyActiveCurse = m.HasCurses && m.Curses.All.Count > 0;
+        bool anyActiveCurse = m.HasCurses && m.Curses.HasActive(now);
         double slow = !anyActiveCurse ? 0
             : m.Rarity is MonsterRarity.Rare or MonsterRarity.Unique
                 ? m.Curses[Stat.TemporalChainsActionSpeedPlusPctVsRareOrUniqueFinal] : m.Curses[Stat.TemporalChainsActionSpeedPlusPctFinal];

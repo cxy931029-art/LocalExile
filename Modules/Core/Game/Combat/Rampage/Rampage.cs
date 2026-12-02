@@ -49,7 +49,7 @@ public static partial class Game
             CaptureLootAilmentsAtDeath(m, now);
             m.CursedAtDeath = false;
             m.NonAuraHexUntilAtDeath = 0;
-            foreach (var curse in m.Curses.All.Values)
+            foreach (var curse in m.Curses.Applications)
             {
                 if (curse.Until <= now) continue;
                 m.CursedAtDeath = true;
