@@ -5,6 +5,9 @@ using GameServer.Core.World;
 
 public static partial class Game
 {
+    static int MonsterIgniteAvoidance(MonsterModEffects effects) =>
+        ActorScale.Saturate((long)effects[Stat.AvoidIgnitePct] + effects[Stat.BaseAvoidIgnitePct]);
+
     static MonsterIgnites.Settings IgniteSettingsFrom(IEnumerable<(uint Stat, int Value)> rows, string hand, Func<uint, int> get,
         Player? player = null)
     {
@@ -323,7 +326,7 @@ public static partial class Game
         double freshRecovery = playerIgnite && ownIgnite ? LifeOnFreshIgnite(player, target, now) : 0;
         int physicalConversion = playerIgnite && ownIgnite
             ? (playerStats ?? StatSourceValues(player)).GetValueOrDefault(Stat.EnemiesIgnitedByYouHavePhysicalDamagePctConvertedToFire) : 0;
-        if (!target.Ignites.TryApply(settings, critical, now, e[Stat.AvoidIgnitePct],
+        if (!target.Ignites.TryApply(settings, critical, now, MonsterIgniteAvoidance(e),
                 e[Stat.ImmuneToIgnite] != 0 || e[Stat.CannotBeIgnited] != 0, player.IgniteRandom,
                 UtilityFlaskStat(player, UtilityFlasks.IgnitedDuringEffectTakenStat), out igniteDps, player, physicalConversion)) return null;
         player.Area.ActiveIgniteMonsters.Add(id);
