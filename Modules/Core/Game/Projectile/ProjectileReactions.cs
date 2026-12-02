@@ -193,6 +193,7 @@ public static partial class Game
         if (playerKill)
         {
             WitchbaneOnKill(player, monster, now);
+            GainMaddeningPresenceOnKill(player, monster, now);
             if (MapDeathMarkDuration(player, monster) is > 0 and var markMs)
                 session.EnqueueLater(() => ApplyMapDeathMarkOnKill(player, markMs));
             // The kill's bookkeeping goes behind the presentation queued with it (EnqueueLater): queued in line, it ended
