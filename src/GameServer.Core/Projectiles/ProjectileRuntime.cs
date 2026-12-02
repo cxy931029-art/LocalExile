@@ -327,6 +327,9 @@ public sealed partial class ProjectileRuntime(IProjectileWorld world, IReadOnlyL
         double distance = Math.Min(p.Remaining, p.Profile.Acceleration == 0 ? p.Speed * (end - Now) / QuantaPerSecond
             : TravelDistance(p, (end - Now) / (double)QuantaPerSecond));
         ProjectileVector to = p.Position + p.Direction * distance;
+        double stepSeconds = (end - Now) / (double)QuantaPerSecond;
+        double travelSeconds = p.Profile.Acceleration == 0 ? stepSeconds : Math.Min(stepSeconds, TravelSeconds(p, distance));
+        var curve = p.Direction * (.5 * p.Profile.Acceleration * travelSeconds * travelSeconds);
         long TimeAtDistanceFraction(double fraction) => Now + (long)Math.Ceiling(p.Profile.Acceleration == 0
             ? (end - Now) * fraction : TravelSeconds(p, distance * fraction) * QuantaPerSecond);
         Contact? best = end == p.ExpiresAt ? new(end, p, null, ProjectileEndReason.Lifetime, default)
@@ -419,15 +422,24 @@ public sealed partial class ProjectileRuntime(IProjectileWorld world, IReadOnlyL
             // interpolation across a bend in the actor's path.
             var endPosition = end == horizon ? sweep.To : end == Now ? sweep.From : actor.Position(end);
             var endGap = to - endPosition;
-            // A separating axis rejects distant sweeps for both round and square footprints.
-            // Keep contact-history reset above this check and leave precise/tie rules unchanged.
-            if (Math.Min(gap.X, endGap.X) > reach || Math.Max(gap.X, endGap.X) < -reach
-                || Math.Min(gap.Y, endGap.Y) > reach || Math.Max(gap.Y, endGap.Y) < -reach) return;
-            double? t = cells is null ? ProjectileGeometry.Contact(gap, endGap, reach)
-                : ProjectileGeometry.SquareContact(gap, endGap, reach);
-            if (t is not double f) return;
-            long at = endPosition == sweep.From ? TimeAtDistanceFraction(f)
-                : Now + (long)Math.Ceiling((end - Now) * f);
+            long at;
+            if (p.Profile.Acceleration > 0 && stepSeconds > 0 && endPosition != sweep.From)
+            {
+                var actorTravel = (endPosition - sweep.From) * (travelSeconds / stepSeconds);
+                var linear = to - p.Position - curve - actorTravel;
+                if (ProjectileGeometry.AcceleratedContact(gap, linear, curve, reach, cells is not null) is not double t) return;
+                at = Now + (long)Math.Ceiling(t * travelSeconds * QuantaPerSecond);
+            }
+            else
+            {
+                if (Math.Min(gap.X, endGap.X) > reach || Math.Max(gap.X, endGap.X) < -reach
+                    || Math.Min(gap.Y, endGap.Y) > reach || Math.Max(gap.Y, endGap.Y) < -reach) return;
+                double? t = cells is null ? ProjectileGeometry.Contact(gap, endGap, reach)
+                    : ProjectileGeometry.SquareContact(gap, endGap, reach);
+                if (t is not double f) return;
+                at = endPosition == sweep.From ? TimeAtDistanceFraction(f)
+                    : Now + (long)Math.Ceiling((end - Now) * f);
+            }
             if (skipDenied && !ledger.CanHit(directRule.Scope == ProjectileHitScope.Projectile ? p.Id : p.EmissionId,
                 p.Phase, "direct", actor.Key, at, p.CreatedAt, directRule)) return;
             if (hit is null || at < hit.Value.At) { hit = new(at, p, actor, null, default); met = index; }
