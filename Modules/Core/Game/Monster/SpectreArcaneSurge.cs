@@ -2,11 +2,14 @@ using GameServer.Core.Protocol.Instance;
 
 public static partial class Game
 {
-    sealed class AllyArcaneSurge(uint source)
+    sealed class AllyArcaneSurge(GameArea area, uint source, Player? totemOwner)
     {
+        public GameArea Area { get; } = area;
         public uint Source { get; } = source;
+        public Player? TotemOwner { get; } = totemOwner;
         public readonly Dictionary<(int CastSpeed, int ManaRegen), double> Instances = [];
         public (int CastSpeed, int ManaRegen, double Until) Shown;
+        public AreaTimer? Expiry;
     }
 
     static readonly RuleTable<object, AllyArcaneSurge> AllyArcaneSurges = new();
@@ -24,31 +27,58 @@ public static partial class Game
         }
     }
 
-    static void GrantAllyArcaneSurgeLocked(Player player, object ally, uint id, double now, int castSpeed, int manaRegen)
+    static void GrantAllyArcaneSurgeLocked(Player player, object ally, uint id, double now, int castSpeed, int manaRegen,
+        Player? totemOwner = null)
     {
-        var surge = AllyArcaneSurges.GetValue(ally, _ => new(player.Id));
+        var surge = AllyArcaneSurges.GetValue(ally, _ => new(player.Area, player.Id, totemOwner));
         RememberArcaneSurge(surge.Instances, now, now + ArcaneSurgeSeconds, castSpeed, manaRegen);
-        AllyArcaneSurgeAt(player, ally, id, now);
+        RefreshAllyArcaneSurge(ally, id, now, surge);
     }
 
-    static (int CastSpeed, int ManaRegen, double Until) AllyArcaneSurgeAt(Player player, object ally, uint id, double now)
+    static (int CastSpeed, int ManaRegen, double Until) AllyArcaneSurgeAt(Player player, object ally, uint id, double now) =>
+        AllyArcaneSurges.TryGetValue(ally, out var surge) && surge.Area == player.Area
+            ? RefreshAllyArcaneSurge(ally, id, now, surge) : (0, 0, double.NegativeInfinity);
+
+    static (int CastSpeed, int ManaRegen, double Until) RefreshAllyArcaneSurge(object ally, uint id, double now, AllyArcaneSurge surge)
     {
-        if (!AllyArcaneSurges.TryGetValue(ally, out var surge)) return (0, 0, double.NegativeInfinity);
         var active = StrongestArcaneSurge(surge.Instances, now);
+        var area = surge.Area;
         if (active.Until <= now)
-            ClearAllyArcaneSurgeLocked(player, ally, id);
-        else if (surge.Shown.Until <= now || surge.Shown.CastSpeed != active.CastSpeed
+        {
+            surge.Expiry?.Cancel();
+            AllyArcaneSurges.Remove(ally);
+            area.Buffs.Clear(id, ArcaneSurgeBuffRow, surge.Source);
+            return active;
+        }
+        if (surge.Shown.Until <= now || surge.Shown.CastSpeed != active.CastSpeed
             || surge.Shown.ManaRegen != active.ManaRegen || active.Until - surge.Shown.Until >= ArcaneSurgeRepresentSeconds)
         {
-            player.Area.Buffs.Set(id, new(ArcaneSurgeBuffRow, surge.Source, U68: Buff.Seconds(active.Until - now)));
+            area.Buffs.Set(id, new(ArcaneSurgeBuffRow, surge.Source, U68: Buff.Seconds(active.Until - now)));
             surge.Shown = active;
         }
+        surge.Expiry ??= area.Timers.After(area.Frame, Math.Max(1, (long)Math.Ceiling((surge.Shown.Until - now) / FrameSeconds)), _ =>
+        {
+            surge.Expiry = null;
+            if (!AllyArcaneSurges.TryGetValue(ally, out var current) || !ReferenceEquals(current, surge)) return;
+            bool present = ally switch
+            {
+                SpawnedMonster monster => ReferenceEquals(area.Monsters.GetValueOrDefault(id), monster)
+                    && !monster.Dead && monster.Life > 0,
+                TotemState.Totem totem => surge.TotemOwner is { } owner && owner.Area == area
+                    && owner.Totems.All.Contains(totem) && totem.Alive(area.Time),
+                _ => false,
+            };
+            if (present) RefreshAllyArcaneSurge(ally, id, area.Time, surge);
+            else AllyArcaneSurges.Remove(ally);
+        }, source: CombatLifetime);
         return active;
     }
 
     static void ClearAllyArcaneSurgeLocked(Player player, object ally, uint id)
     {
-        if (AllyArcaneSurges.TryGetValue(ally, out var surge) && AllyArcaneSurges.Remove(ally))
-            player.Area.Buffs.Clear(id, ArcaneSurgeBuffRow, surge.Source);
+        if (!AllyArcaneSurges.TryGetValue(ally, out var surge) || surge.Area != player.Area
+            || !AllyArcaneSurges.Remove(ally)) return;
+        surge.Expiry?.Cancel();
+        surge.Area.Buffs.Clear(id, ArcaneSurgeBuffRow, surge.Source);
     }
 }
