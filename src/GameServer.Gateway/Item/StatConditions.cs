@@ -1025,6 +1025,8 @@ public static class StatConditions
     public static bool TryRecentAmount(string id, out string key, out long unit, out int? cap)
     {
         key = ""; unit = 1; cap = null;
+        // Impact applies the shared amount to its own kill window and cap.
+        if (id == "slayer_area_of_effect_+%_per_enemy_killed_recently_up_to_50%") return false;
         var match = RecentAmountId.Match(id);
         if (!match.Success) return false;
         if (match.Groups["unit"].Success && (!long.TryParse(match.Groups["unit"].Value, out unit) || unit <= 0)) return false;
