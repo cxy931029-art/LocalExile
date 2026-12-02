@@ -576,7 +576,7 @@ public static partial class Game
         SkillPoisonStats poisonSkill = default,
         int weaponWitherChance = 0, int extraShockChance = 0, CascadeBurst cascadeBurst = CascadeBurst.None,
         bool meleeAttack = false, bool closeRangeBowKnockback = false, bool playerAilmentOwned = true, DecayContact decay = default,
-        bool meleeStrike = false, bool maceOrSceptreContact = false)
+        bool meleeStrike = false, bool maceOrSceptreContact = false, DamagePacket? maceChillDamage = null)
     {
         bool owned = ownHit ?? playerHit;
         if (poison.TargetConditions is not null)
@@ -742,10 +742,9 @@ public static partial class Game
         double physRaw = mitigated[DamageType.Physical].Min;
         double physReduction = HitMitigation.PhysicalReduction(Monsters, m, physRaw,
             m.Effects.PhysicalReduction - CrushReduction(m, now), MonsterArmourEnabled);
-        var taken = mitigated.Select((type, range) => range.Scale(factor
-            * (type == DamageType.Physical
-                ? Math.Max(0, 1 - physReduction / 100.0)
-                    * (1 + MaimedPhysicalTaken(m, now) / 100.0) : 1)));
+        double TakeFactor(DamageType type) => factor * (type == DamageType.Physical
+            ? Math.Max(0, 1 - physReduction / 100.0) * (1 + MaimedPhysicalTaken(m, now) / 100.0) : 1);
+        var taken = mitigated.Select((type, range) => range.Scale(TakeFactor(type)));
         bool tinctureWeapon = !spell && Player(Stat.TinctureApplied) != 0;
         int frozenShock = spell && m.Ailments.Magnitude(Kind.Freeze, now) > 0
             ? ActorScale.Saturate((long)Player(Stat.SpellChanceToShockFrozenEnemiesPct) +
@@ -754,7 +753,7 @@ public static partial class Game
             ? (long)Player(Stat.NonDamagingAilmentEffectPlusPctWithCriticalStrikes)
                 + Skill(Stat.NonDamagingAilmentEffectPlusPctWithCriticalStrikes) : 0;
         var galvanic = playerHit ? player.ProjectileRuntime?.GalvanicShockBonus() ?? default : default;
-        bool allMaceDamageCanChill = !spell && maceOrSceptreContact
+        bool allMaceDamageCanChill = !spell && maceOrSceptreContact && maceChillDamage is null
             && (Player(Stat.AllDamageFromMaceAndSceptreAlsoChills) != 0 || Skill(Stat.AllDamageFromMaceAndSceptreAlsoChills) != 0);
         bool prismaticSap = false;
         if (Player(Stat.PrismaticSkillsAlwaysInflictSapped) != 0)
@@ -835,7 +834,8 @@ public static partial class Game
             AilmentArea(Player, Skill, spell), coldTakenFromChill: Player(Stat.KeystoneColdPurist) != 0
                 || Attacker(Stat.SupportChillsAlsoGrantColdDamageTakenPlusPctEqualToSlowAmount) != 0,
             freezeDamageMultiplier: Math.Max(0, 1 + glacialFreezeMore / 100.0),
-            rules: MonsterHitAilmentRules(Attacker) with { ShockInflicter = playerAilmentOwned ? player.Id : 0 });
+            rules: MonsterHitAilmentRules(Attacker) with { ShockInflicter = playerAilmentOwned ? player.Id : 0 },
+            maceChillDamage: maceChillDamage?.Select((type, range) => range.Scale(TakeFactor(type))));
         if (!spell && m.Hostile && !m.Dead && m.Life > 0 && !m.Invulnerable
             && Skill(Stat.LocalChillOnHitMsIfInOffHand) is > 0 and var chillMs
             && !MonsterElementalAilments.CannotInflict("chill", Attacker)
