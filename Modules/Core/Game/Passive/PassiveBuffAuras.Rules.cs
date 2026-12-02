@@ -48,11 +48,11 @@ public static partial class Game
                 }
         const int nearbyRadius = 30;
         const uint nearbyFire = Stat.LocalNearbyEnemiesBasePhysicalDamagePctToConvertToFire;
-        int beltConversion = Dist(at, playerAt) <= nearbyRadius ? Math.Max(0, PlayerStat(player, nearbyFire)) : 0;
+        int beltConversion = 0, shockConversion = 0;
+        AddItemConversions(player, playerAt);
         foreach (var peer in player.Instance?.PlayersExcept(player.Id) ?? [])
-            if (peer.PlayerLife > 0 && !peer.Closed && !peer.LeavingArea && ReferenceEquals(peer.Area, player.Area)
-                && Dist(at, peer.Walk.Position(now)) <= nearbyRadius)
-                beltConversion = Math.Max(beltConversion, PlayerStat(peer, nearbyFire));
+            if (peer.PlayerLife > 0 && !peer.Closed && !peer.LeavingArea && ReferenceEquals(peer.Area, player.Area))
+                AddItemConversions(peer, peer.Walk.Position(now));
 
         int ignited = m.Ignites.ActivePhysicalConversion(now);
         if (ignited > 0 || beltConversion > 0)
@@ -60,8 +60,22 @@ public static partial class Game
             const uint fire = Stat.BasePhysicalDamagePctToConvertToFire;
             stats[fire] = ActorScale.Saturate((long)stats.GetValueOrDefault(fire) + ignited + beltConversion);
         }
+        if (shockConversion > 0)
+        {
+            const uint lightning = Stat.BasePhysicalDamagePctToConvertToLightning;
+            stats[lightning] = ActorScale.Saturate((long)stats.GetValueOrDefault(lightning) + shockConversion);
+        }
         var conversion = DamageStats.Conversion(stats, Stats, attack: true);
         return conversion.IsEmpty ? null : conversion;
+
+        void AddItemConversions(Player owner, (int X, int Y) position)
+        {
+            if (Dist(at, position) <= nearbyRadius)
+                beltConversion = Math.Max(beltConversion, PlayerStat(owner, nearbyFire));
+            if (AilmentInflictedBy(m, owner.Id, AilmentType.Shock, now))
+                shockConversion = Math.Max(shockConversion,
+                    PlayerStat(owner, Stat.EnemiesShockedByYouHavePhysicalDamagePctConvertedToLightning));
+        }
     }
 
     // Strongest (most negative) non-stacking reduction for one stat across this monster's applied passive enemy auras
