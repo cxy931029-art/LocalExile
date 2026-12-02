@@ -35,6 +35,11 @@ public readonly record struct SpotView(uint Id, int X, int Y, int Row, int Raisi
 /// <summary>One active Meteor Tower burning ground zone created by the Burning Ground ring anoint.</summary>
 public readonly record struct BurningGroundZone(int X, int Y, double Until, int Dps, double NextTick);
 
+internal sealed record ShockGroundPatch(uint Id, (int X, int Y) Position, double Until, bool AffectsLightning)
+{
+    public HashSet<uint> Targets { get; } = [];
+}
+
 public enum Phase { Ready, Building, Running, Won, Lost }
 
 /// <summary>One pump defence of an instance. Its state is the instance's: whoever is in the instance sees and drives the same one.</summary>
@@ -72,6 +77,7 @@ public sealed class Defence(uint pump, (int X, int Y) cell, float rotation, byte
     public readonly Dictionary<uint, int> PetrifyHitsLeft = [];
     /// <summary>Active Meteor Tower Burning Ground zones.</summary>
     public readonly List<BurningGroundZone> BurningGrounds = [];
+    internal readonly List<ShockGroundPatch> ShockGrounds = [];
     /// <summary>Monsters enhanced by Empowering/Imbuing/Smothering towers under Scarab of Invigoration (Buff 2462).</summary>
     public readonly HashSet<uint> EnhancedMonsters = [];
     public readonly Dictionary<uint, ushort> InvigoratedBuffInstances = [];
