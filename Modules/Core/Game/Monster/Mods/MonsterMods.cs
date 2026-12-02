@@ -141,7 +141,8 @@ public static partial class Game
         MonsterModHitWithBlind(m, rolled, playerLife, playerMaxLife, random, out critical, selfCriticalReduction, now,
             cannotCrit, additionalCritical, extraCriticalMultiplier, baseCritPermyriad);
 
-    internal static DamagePacket MonsterModHitWithBlind(SpawnedMonster m, DamagePacket rolled, uint playerLife, uint playerMaxLife,
+    /// <summary>Resolves a monster hit with critical-strike modifiers for the player who inflicted Blind.</summary>
+    public static DamagePacket MonsterModHitWithBlind(SpawnedMonster m, DamagePacket rolled, uint playerLife, uint playerMaxLife,
         Random random, out bool critical, Func<int>? selfCriticalReduction = null, double now = double.NaN, bool cannotCrit = false,
         int additionalCritical = 0, Func<int>? extraCriticalMultiplier = null, int baseCritPermyriad = -1, Player? blindViewer = null) =>
         MonsterModHitAgainstTarget(m, rolled, playerLife, playerMaxLife, random, out critical, selfCriticalReduction, now,
