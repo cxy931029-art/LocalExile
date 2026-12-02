@@ -46,9 +46,20 @@ public static partial class Game
                         ? Stat.BasePhysicalDamagePctToConvertToFire : key;
                     stats[target] = stats.GetValueOrDefault(target) + value;
                 }
+        const int nearbyRadius = 30;
+        const uint nearbyFire = Stat.LocalNearbyEnemiesBasePhysicalDamagePctToConvertToFire;
+        int beltConversion = Dist(at, playerAt) <= nearbyRadius ? Math.Max(0, PlayerStat(player, nearbyFire)) : 0;
+        foreach (var peer in player.Instance?.PlayersExcept(player.Id) ?? [])
+            if (peer.PlayerLife > 0 && !peer.Closed && !peer.LeavingArea && ReferenceEquals(peer.Area, player.Area)
+                && Dist(at, peer.Walk.Position(now)) <= nearbyRadius)
+                beltConversion = Math.Max(beltConversion, PlayerStat(peer, nearbyFire));
+
         int ignited = m.Ignites.ActivePhysicalConversion(now);
-        if (ignited > 0)
-            stats[Stat.BasePhysicalDamagePctToConvertToFire] = stats.GetValueOrDefault(Stat.BasePhysicalDamagePctToConvertToFire) + ignited;
+        if (ignited > 0 || beltConversion > 0)
+        {
+            const uint fire = Stat.BasePhysicalDamagePctToConvertToFire;
+            stats[fire] = ActorScale.Saturate((long)stats.GetValueOrDefault(fire) + ignited + beltConversion);
+        }
         var conversion = DamageStats.Conversion(stats, Stats, attack: true);
         return conversion.IsEmpty ? null : conversion;
     }
