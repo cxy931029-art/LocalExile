@@ -1724,7 +1724,7 @@ public static partial class Game
                                 + ItemLifeRate(NearbyItemRegeneration(player, player.Walk.Position(pulseAt), pulseAt,
                                     playerReceiver: true).LifePerMinutePct)
                                 + SiphonLifeRegenerationRate(player, pulseAt, moving, lifeRegenFactor)
-                                + (fortification.RecoveryRate + player.WardBreak.RecoveryPerSecond(pulseAt) * mapRecovery
+                                + (fortification.RecoveryRateAt(pulseAt) + player.WardBreak.RecoveryPerSecond(pulseAt) * mapRecovery
                                     + player.Unhinged.HitRecovery.Rate(pulseAt) + player.HitRegenRecovery.Rate(pulseAt)
                                     + prevented.Rate(pulseAt, PreventedDamageRecovery.PerSecond(moving))) * lifeRegenFactor;
                             if (periodicRegenStart is double periodicStart && pulseAt - periodicStart >= 4
@@ -1733,7 +1733,7 @@ public static partial class Game
                             masteryRecovery += Math.Floor(Math.Max(0, rate) * 60 / masteryRecoveryDivisor);
                         }
                     }
-                    double fortificationLife = fortification.TakeRecovery(fortificationTime);
+                    double fortificationLife = fortification.TakeRecovery(fortificationTime, now);
                     if (convertLifeRegen) player.EnergyShield.Gain(fortificationLife, esCeiling);
                     double wardBreakLife = player.WardBreak.TakeRecovery(now) * (noRegeneration ? 0 : mapRecovery);
                     if (convertLifeRegen) player.EnergyShield.Gain(wardBreakLife, esCeiling);
