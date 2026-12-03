@@ -1197,10 +1197,19 @@ public static partial class Game
         ApplySocketedGhastlyEyeBonuses(active, catalog, sources);
         ItemStatAliases.Apply(sources);
         int corruptedThreshold = sources.GetValueOrDefault(Stat.HalfPhysicalBypassesEsHalfChaosDamagesEsWhenXCorruptedItemsEquipped);
-        if (corruptedThreshold > 0 && equippedActive.Count(item => item.Corrupted) >= corruptedThreshold)
+        if (corruptedThreshold > 0)
         {
-            sources[Stat.PctPhysicalDamageBypassesEnergyShield] = Math.Max(50, sources.GetValueOrDefault(Stat.PctPhysicalDamageBypassesEnergyShield));
-            sources[Stat.BaseChaosDamageDamagesEnergyShieldPct] = Math.Max(50, sources.GetValueOrDefault(Stat.BaseChaosDamageDamagesEnergyShieldPct));
+            // Passive jewels and module-supplied stat items can grant effects but are not worn equipment.
+            int corruptedWorn = 0;
+            foreach (var (row, equipped) in wornEquipment ?? items.EquipmentSnapshot())
+            {
+                if (!equipped.Item.Corrupted || inactive.Contains(equipped.Id)) continue;
+                if (row == PlayerInventories.Ring3 && !equipment.Any(entry => entry.Row == row && entry.Item.Id == equipped.Id)) continue;
+                if (++corruptedWorn < corruptedThreshold) continue;
+                sources[Stat.PctPhysicalDamageBypassesEnergyShield] = Math.Max(50, sources.GetValueOrDefault(Stat.PctPhysicalDamageBypassesEnergyShield));
+                sources[Stat.BaseChaosDamageDamagesEnergyShieldPct] = Math.Max(50, sources.GetValueOrDefault(Stat.BaseChaosDamageDamagesEnergyShieldPct));
+                break;
+            }
         }
         int foulbornLightning = sources.GetValueOrDefault(Stat.LightningSkillGemLevelPlusIfAtLeast4FoulbornUniquesEquipped);
         int foulbornCold = sources.GetValueOrDefault(Stat.ColdSkillGemLevelPlusIfAtLeast4FoulbornUniquesEquipped);
