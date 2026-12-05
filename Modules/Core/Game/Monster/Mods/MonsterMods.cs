@@ -247,7 +247,7 @@ public static partial class Game
         }
         int tyrant = 0;
         if (type != DamageType.Physical && m.HasSourceValues)
-            foreach (var (_, value) in m.SourceValues(TyrantCrownResistance)) tyrant = Math.Min(tyrant, value);
+            foreach (var (_, reduction) in m.SourceValues(TyrantCrownResistance)) tyrant = Math.Min(tyrant, reduction);
         int value = resistance.Value + m.Effects.Resistance(type) + MonsterExposure(m, type, now) + tyrant
             + ScorchedResistance(m, type, now)
             + (type == DamageType.Fire ? SolarisAspectFireExposurePct(m, now) : 0)
