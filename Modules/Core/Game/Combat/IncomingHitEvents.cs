@@ -170,10 +170,11 @@ public static partial class Game
         if (critical)
         {
             player.LastCritTakenAt = now;
-            if (enemy && damaged) GainPlayerGraspingVinesLocked(player, now);
+            if (enemy && damaged)
+                GainPlayerGraspingVinesLocked(player, now, stats.GetValueOrDefault(Stat.GainXGraspingVinesWhenYouTakeACriticalStrike));
         }
         if (enemy || blocked)
-            RetaliationOnHitLocked(player, enemy, blocked, now, PlayerStatValues(player).GetValueOrDefault);
+            RetaliationOnHitLocked(player, enemy, blocked, now, stats.GetValueOrDefault(Stat.KeystoneRetaliationHits) != 0);
         if (blocked)
         {
             player.RecentEvents.Record(StatConditions.Blocked, now);
