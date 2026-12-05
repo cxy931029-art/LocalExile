@@ -582,7 +582,7 @@ public static partial class Game
         int weaponWitherChance = 0, int extraShockChance = 0, CascadeBurst cascadeBurst = CascadeBurst.None,
         bool meleeAttack = false, bool closeRangeBowKnockback = false, bool playerAilmentOwned = true, DecayContact decay = default,
         bool meleeStrike = false, bool maceOrSceptreContact = false, DamagePacket? maceChillDamage = null,
-        DamagePacket? weaponGuaranteedDamage = null, bool weaponAllDamageChills = false)
+        DamagePacket? weaponGuaranteedDamage = null, bool weaponAllDamageChills = false, bool defaultWeaponAttack = false)
     {
         bool owned = ownHit ?? playerHit;
         if (poison.TargetConditions is not null)
@@ -590,6 +590,18 @@ public static partial class Game
         if (critical && owned && m is { Hostile: true, Life: 0, Dead: true })
             m.KilledWithCriticalItemRarityPct = ActorScale.Saturate((long)Player(Stat.KilledMonsterDroppedItemRarityPlusPctOnCrit)
                 + Skill(Stat.KilledMonsterDroppedItemRarityPlusPctOnCrit));
+        if (owned && !spell && m is { Hostile: true, Dead: false, Life: > 0, Invulnerable: false }
+            && playerStats.GetValueOrDefault(Stat.IntimidateOnHitChanceWithAttacksWhileAtMaximumEnduranceChargesPct) is > 0 and var intimidateChance
+            && (defaultWeaponAttack || sourceEffect >= 0 && SkillsFor(player).IsAttack(sourceEffect)))
+        {
+            var charges = ChargesOf(player);
+            int maximum = charges.Limits(ChargeType.Endurance).Maximum;
+            if (maximum > 0 && (charges.Effective(ChargeType.Endurance) >= maximum
+                || ChargeScaling.CountsAsMaximum(ChargeType.Endurance, playerStats.GetValueOrDefault))
+                && RandomRolls.Chance(intimidateChance, 100, random))
+                ApplyIntimidateLocked(m, now, now + 4,
+                    playerStats.GetValueOrDefault(Stat.EnemiesYouIntimidateHaveStunDurationOnSelfPlusPct), playerStats.GetValueOrDefault);
+        }
         if (owned && !spell && m.Hostile && skill is not null
             && (RandomRolls.Chance(skill.GetValueOrDefault(Stat.MainHandChanceToGainPhasingOnHitPct), 100, random)
                 || RandomRolls.Chance(skill.GetValueOrDefault(Stat.OffHandChanceToGainPhasingOnHitPct), 100, random)))
@@ -876,6 +888,8 @@ public static partial class Game
         {
             froze |= effect.Kind == Kind.Freeze;
             if (playerAilmentOwned) InflictedLocked(player, m, effect);
+            if ((ownHit ?? playerHit) && effect.Kind == Kind.Chill && Player(Stat.ChillsFromYourHitsCauseShattering) != 0)
+                m.MarkSource(player.Id, "shatter_from_hit_chill", effect.Until);
             if (playerHit && effect.Kind == Kind.Freeze)
             {
                 player.RecentEvents.Record(StatConditions.FrozeEnemy, now);
@@ -920,7 +934,9 @@ public static partial class Game
                 && ((Player(Stat.ShatterOnKillVsBleedingEnemies) != 0 || Skill(Stat.ShatterOnKillVsBleedingEnemies) != 0)
                         && m.Bleeds.BurningAt(now)
                     || (Player(Stat.ShatterOnKillVsPoisonedEnemies) != 0 || Skill(Stat.ShatterOnKillVsPoisonedEnemies) != 0)
-                        && m.Poisons.Stacks(now) > 0);
+                        && m.Poisons.Stacks(now) > 0
+                    || Player(Stat.ChillsFromYourHitsCauseShattering) != 0
+                        && m.SourceMarked(player.Id, "shatter_from_hit_chill", now) && m.Ailments.Magnitude(Kind.Chill, now) > 0);
             if (shatterByState || m.Rarity != MonsterRarity.Unique && m.Ailments.Magnitude(Kind.Freeze, now) > 0)
             {
                 bool firstShatter = !m.Ailments.Shattered;
@@ -1011,6 +1027,9 @@ public static partial class Game
                 poisonSkill, out double poisonDps, out double poisonSeconds, playerAilmentOwned, cursedBeforeHit: preCursed,
                 lightningSkillChance: lightningPoison))
         {
+            if (player.Reservations.Secondary && playerAilmentOwned && sourceEffect >= 0
+                && SkillsFor(player).EffectId(sourceEffect) == "HeraldOfThunder")
+                ReservationPoisonLocked(player, now, thunderPoison: true);
             player.Area.ActivePoisonMonsters.Add(targetId);
             if (owned) AlchemistGroundOnAilmentLocked(player, m, DamageType.Chaos, now);
             if (m.Poisons.Stacks(now) > poisonStacksBefore || m.Poisons.Until > poisonUntilBefore)
