@@ -175,6 +175,7 @@ public static partial class Game
             && RandomRolls.Chance(Get(Stat.AdditionalPoisonChancePctWhenInflictingPoison), 100, random) ? 1 : 0;
         int applied = ApplyHitPoisonsLocked(target.Poisons, now, perSecond, seconds, extraOnFreshTarget, out double appliedDps,
             doubleChance, random, ActorScale.Saturate((long)extraWithWeapon + extraFromChance), poisonSkill, KillLootSupport.Read(skill),
+            owner: playerOwned ? player : null,
             preventsLifeRegeneration: playerOwned && Player(Stat.EnemiesPoisonedByYouCannotRegenLife) != 0);
         if (applied == 0) return false;
         if (playerOwned)
@@ -203,7 +204,7 @@ public static partial class Game
 
     static int ApplyHitPoisonsLocked(MonsterPoisons target, double now, double perSecond, double seconds, int additional, out double appliedDps,
         int doubleChance = 0, Random? random = null, int additionalAlways = 0, SkillPoisonStats poisonSkill = default,
-        KillLootSupport loot = default, bool preventsLifeRegeneration = false)
+        KillLootSupport loot = default, Player? owner = null, bool preventsLifeRegeneration = false)
     {
         // Decide whether Lethal Dose applies before inserting any poisons from this hit.
         int extra = additional > 0 && target.Stacks(now) == 0 ? additional : 0;
@@ -215,7 +216,7 @@ public static partial class Game
         {
             double dps = totalDouble > 0 && random is not null && RandomRolls.Chance(totalDouble, 100, random)
                 ? perSecond * 2 : perSecond;
-            if (!target.Add(now, dps, seconds, loot, preventsLifeRegeneration)) return;
+            if (!target.Add(now, dps, seconds, loot, owner, preventsLifeRegeneration)) return;
             totalDps += dps;
             applied++;
         }
@@ -270,13 +271,17 @@ public static partial class Game
                 {
                     int lifeDamage = ApplyMonsterDotEnergyShieldLocked(player.Area, m, damage, chaos: true, AreaTime(player));
                     bool stageStarts = false;
-                    if (lifeDamage > 0) (m.Life, stageStarts) = TakeOwnerDamageLocked(player, m, lifeDamage, poisonDeath: true);
+                    var source = m.Poisons.LethalPoisonOwner;
+                    var credited = source is { Closed: false, LeavingArea: false }
+                        && ReferenceEquals(source.Instance, player.Instance) ? source : player;
+                    if (lifeDamage > 0) (m.Life, stageStarts) = TakeOwnerDamageLocked(credited, m, lifeDamage, poisonDeath: true);
                     m.Aggro = m.Life > 0;
                     if (m.Life == 0)
                     {
                         m.Dead = true;
                         CleanupDeadMonsterLocked(player.Area, id, m);
-                        CollectVaalSoulAtDeathLocked(player, m);
+                        if (source is not null) m.LastHitBy = credited;
+                        CollectVaalSoulAtDeathLocked(credited, m);
                         m.Poisons.ClearAtDeath(now, poisonDeath: true);
                         RecordDegenLoot(player.Area, m, m.Poisons.DeathLootAt ?? now, m.Poisons.DeathLoot);
                     }
