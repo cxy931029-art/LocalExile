@@ -26,6 +26,26 @@ public static partial class Game
     static bool CanRecoverFlaskEnergyShield(Player player, Func<uint, int> get) =>
         RecoveryFlasksRestoreEnergyShield(get) && player.EnergyShield.Current < EnergyShieldRecoveryCeiling(player, get);
 
+    static void HinderOnRecoveryFlaskUseLocked(Player player, IReadOnlyDictionary<uint, int> local,
+        Func<uint, int> character, double now)
+    {
+        const uint lifeKey = Stat.LocalFlaskHinderNearbyEnemiesPctFor4SecondsIfNotOnFullLife;
+        const uint manaKey = Stat.LocalFlaskHinderNearbyEnemiesPctFor4SecondsIfNotOnFullMana;
+        int lifeSlow = local.GetValueOrDefault(lifeKey), manaSlow = local.GetValueOrDefault(manaKey);
+        if (lifeSlow > 0 && CountsAsFullLife(player.PlayerLife, player.PlayerMaxLife, PlayerStatValues(player))) lifeSlow = 0;
+        if (manaSlow > 0 && player.PlayerMana >= UnreservedMana(player)) manaSlow = 0;
+        int slow = Math.Max(lifeSlow, manaSlow);
+        if (slow <= 0) return;
+
+        const int radius = 30;
+        var at = player.Walk.Position(now);
+        int regeneration = character(Stat.EnemiesYouHinderHaveLifeRegenerationRatePlusPct);
+        foreach (var (_, monster) in player.Area.MonstersNear(at, radius))
+            if (monster is { Hostile: true, Dead: false, Life: > 0, WorldHidden: false, Invulnerable: false }
+                && !ArenaHazards.Untargetable(player, monster) && Dist(at, monster.Walk.Position(now)) <= radius)
+                ApplyVariableHinderLocked(monster, now, HinderSeconds, slow, regeneration);
+    }
+
     // Called only inside SpendFlask's accepted charge transaction, in the area's frame and FlaskBarGate.
     // No continuation after the inventory send is allowed to install or acknowledge this paid use again.
     static int? AcceptRecoveryFlaskLocked(Player player, uint slot, InventoryItem flask,
@@ -53,6 +73,7 @@ public static partial class Game
         {
             player.RecentEvents.Record(StatConditions.UsedLifeFlask, now);
         }
+        HinderOnRecoveryFlaskUseLocked(player, local, character, now);
         ApplyMinionRecoveryFlasksLocked(player, flask.Item, (byte)slot, use, recovery, local, character, now);
         if (use.LifePerUse > 0) player.RecentEvents.Record(UsedLifeFlaskInPastTenSeconds, now, seconds: 10);
         if (use.ManaPerUse > 0) player.RecentEvents.Record(UsedManaFlaskInPastTenSeconds, now, seconds: 10);
@@ -246,6 +267,8 @@ public static partial class Game
         }
         if (stats.GetValueOrDefault(Stat.RemoveBleedOnFlaskUse) != 0)
             player.IncomingAilments.RemoveOrProtectBleeding(now, 0);
+        if (stats.GetValueOrDefault(Stat.RemoveShockOnFlaskUse) != 0)
+            player.ElementalAilments.RemoveOrProtectShock(now, 0);
         if (stats.GetValueOrDefault(Stat.RemoveIgniteAndBurningOnFlaskUse) != 0)
         {
             player.ElementalAilments.RemoveOrProtectIgnite(now, 0);

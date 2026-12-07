@@ -31,12 +31,45 @@ public sealed class MonsterPoisons
         public static readonly Settings None = new(0, 0, 0, 0, 0, 0);
 
         public bool AllDamageWithWeapon { get; init; }
+        public ContactPoisonRanges?[]? TargetConditions { get; init; }
+
+        public ContactPoisonRanges RangesFor(int conditions) =>
+            TargetConditions?[conditions] ?? new(new(Min, Max, CriticalMin, CriticalMax), AllDamageAgainstVines);
+
+        public Settings ForTarget(bool fresh, bool bleeding)
+        {
+            if (TargetConditions is null) return this;
+            var ranges = RangesFor((fresh ? FreshTarget : 0) | (bleeding ? BleedingTarget : 0));
+            return this with
+            {
+                Min = ranges.Regular.Min, Max = ranges.Regular.Max,
+                CriticalMin = ranges.Regular.CriticalMin, CriticalMax = ranges.Regular.CriticalMax,
+                AllDamageAgainstVines = ranges.AgainstVines,
+                TargetConditions = null,
+            };
+        }
         public int WeaponCriticalChance { get; init; }
         public int WeaponQuadrupleDamageChance { get; init; }
         public bool AllDamageWithTriggeredSpell { get; init; }
         public bool TriggeredSpellPoisonsOnHit { get; init; }
         public int AdditionalWithWeapon { get; init; }
         public int PlacedChance { get; init; }
+        public double UnclampedSeconds { get; init; }
+        public double SecondsPerRecentPoison { get; init; }
+        public MonsterIgnites.DamageRanges? AllDamageAgainstVines { get; init; }
+
+        public Settings ScaleDamage(double more) => ScaleDamage(more, more);
+
+        public Settings ScaleDamage(double nonCritical, double critical) => this with
+        {
+            Min = Min * nonCritical, Max = Max * nonCritical,
+            CriticalMin = CriticalMin * critical, CriticalMax = CriticalMax * critical,
+            AllDamageAgainstVines = AllDamageAgainstVines is { } vines
+                ? new(vines.Min * nonCritical, vines.Max * nonCritical, vines.CriticalMin * critical, vines.CriticalMax * critical)
+                : null,
+            TargetConditions = TargetConditions is null ? null : Array.ConvertAll(TargetConditions,
+                ranges => ranges?.Scale(nonCritical, critical)),
+        };
 
         /// <summary><paramref name="local"/>: the attacking weapon's local stats (none for a spell).</summary>
         public static Settings From(IEnumerable<(uint Stat, int Value)> rows, string hand, Func<uint, int> get,
@@ -48,12 +81,29 @@ public sealed class MonsterPoisons
             if (faster <= 0) return None;
             double Row(string bound, string kind) =>
                 r.GetValueOrDefault(Stat.Of($"{bound}_poison_damage_to_deal_per_minute_from_{kind}_{hand}_damage")) / 60.0 * faster;
+            MonsterIgnites.DamageRanges ReadRanges(int conditions, bool vines)
+            {
+                double Bound(bool maximum, bool critical) => r.GetValueOrDefault(conditions == 0
+                    ? VinePoisonDamageRow(hand, maximum, critical)
+                    : ContactPoisonDamageRow(hand, conditions, vines, maximum, critical)) / 60.0 * faster;
+                return new(Bound(false, false), Bound(true, false), Bound(false, true), Bound(true, true));
+            }
+            bool againstVines = get(Stat.UniqueBootsAllDamageInflictsPoisonAgainstEnemiesWithAtLeastXGraspingVines) > 0;
+            ContactPoisonRanges?[]? targetConditions = null;
+            for (int condition = 1; condition <= (FreshTarget | BleedingTarget); condition++)
+            {
+                if (!r.ContainsKey(ContactPoisonDamageRow(hand, condition, false, false, false))) continue;
+                targetConditions ??= new ContactPoisonRanges?[4];
+                targetConditions[condition] = new(ReadRanges(condition, false), againstVines ? ReadRanges(condition, true) : null);
+            }
             long chance = (long)get(Stat.BaseChanceToPoisonOnHitPct) + get(Stat.ChaosDamageChanceToPoisonPct);
             int projectileChance = projectileAttack
                 ? Math.Clamp(get(Stat.ProjectileAttacksChanceToPoisonOnHitPctIfYouHaveBeastMinion), 0, 100) : 0;
-            double seconds = BaseSeconds(get, additionalDurationPct) / faster * MonsterIgnites.DurationMultiplier(get);
+            double durationMultiplier = MonsterIgnites.DurationMultiplier(get);
+            double unclampedSeconds = UnclampedBaseSeconds(get, additionalDurationPct) / faster * durationMultiplier;
+            int durationPerPoison = get(Stat.PoisonDurationPlusPctPerPoisonAppliedRecently);
             return new((int)Math.Clamp(chance, 0, 100), Row("minimum", "non_critical"), Row("maximum", "non_critical"),
-                Row("minimum", "critical"), Row("maximum", "critical"), seconds,
+                Row("minimum", "critical"), Row("maximum", "critical"), Math.Max(0, unclampedSeconds),
                 local?.GetValueOrDefault(Stat.LocalPoisonOnHitPct) ?? 0, projectileChance, Secondary: hand == "secondary",
                 NeverFromCrit: get(Stat.KeystoneElementalOverload) != 0,
                 OnlyFromCrit: get(Stat.KeystoneAilmentCrit) != 0)
@@ -62,9 +112,32 @@ public sealed class MonsterPoisons
                 WeaponCriticalChance = local?.GetValueOrDefault(Stat.LocalPoisonOnCriticalStrikeChancePct) ?? 0,
                 WeaponQuadrupleDamageChance = local?.GetValueOrDefault(Stat.LocalChanceForPoisonDamagePlus300PctFinalInflictedWithWeapon) ?? 0,
                 AdditionalWithWeapon = local?.GetValueOrDefault(Stat.LocalNumAdditionalPoisonsToInflictWhenInflictingPoison) ?? 0,
+                UnclampedSeconds = unclampedSeconds,
+                SecondsPerRecentPoison = Ailments.PoisonDurationSeconds * (durationPerPoison / 100d) / faster * durationMultiplier,
+                AllDamageAgainstVines = againstVines ? ReadRanges(0, true) : null,
+                TargetConditions = targetConditions,
             };
         }
     }
+
+    public const int FreshTarget = 1, BleedingTarget = 2;
+
+    public readonly record struct ContactPoisonRanges(MonsterIgnites.DamageRanges Regular,
+        MonsterIgnites.DamageRanges? AgainstVines)
+    {
+        public ContactPoisonRanges Scale(double nonCritical, double critical)
+        {
+            MonsterIgnites.DamageRanges ScaleOne(MonsterIgnites.DamageRanges value) =>
+                new(value.Min * nonCritical, value.Max * nonCritical, value.CriticalMin * critical, value.CriticalMax * critical);
+            return new(ScaleOne(Regular), AgainstVines is { } vines ? ScaleOne(vines) : null);
+        }
+    }
+
+    public static uint ContactPoisonDamageRow(string hand, int conditions, bool vines, bool maximum, bool critical) =>
+        Stat.Of($"server_poison_contact_{hand}_{conditions}_{vines}_{maximum}_{critical}");
+
+    public static uint VinePoisonDamageRow(string hand, bool maximum, bool critical) =>
+        Stat.Of($"server_poison_against_grasping_vines_{hand}_{(maximum ? "maximum" : "minimum")}_{(critical ? "critical" : "non_critical")}");
 
     /// <summary>Whether the attacker cannot poison: poison deals chaos damage, so a chaos prohibition stops it even from
     /// physical damage (PoB CalcOffence gates poison on <c>canDeal.Chaos</c>). There is no attacker-side
@@ -73,8 +146,11 @@ public sealed class MonsterPoisons
     public static bool Prohibited(Func<uint, int> get) =>
         get(Stat.NeverDamagingAilments) != 0 || DamageStats.Prohibited(DamageType.Chaos, get);
 
-    public static double BaseSeconds(Func<uint, int> get, int additionalDurationPct = 0) => Ailments.PoisonDurationSeconds
-        * Math.Max(0, 1 + ((double)get(Stat.BasePoisonDurationPlusPct) + get(Stat.PoisonDurationPlusPct)
+    public static double BaseSeconds(Func<uint, int> get, int additionalDurationPct = 0) =>
+        Math.Max(0, UnclampedBaseSeconds(get, additionalDurationPct));
+
+    static double UnclampedBaseSeconds(Func<uint, int> get, int additionalDurationPct) => Ailments.PoisonDurationSeconds
+        * (1 + ((double)get(Stat.BasePoisonDurationPlusPct) + get(Stat.PoisonDurationPlusPct)
             + get(Stat.BaseAllAilmentDurationPlusPct) + additionalDurationPct) / 100);
 
     public static double Faster(Func<uint, int> get) =>

@@ -185,13 +185,16 @@ public static partial class Game
     static int BifurcatedCriticalMultiplier(int multiplier, bool twice) => twice && multiplier > 100
         ? ActorScale.Saturate(100L + 2L * (multiplier - 100)) : multiplier;
 
-    public static SkillCriticalRoll CaptureSkillCriticalRoll(Player player, ushort skillId)
+    public static SkillCriticalRoll CaptureSkillCriticalRoll(Player player, ushort skillId) =>
+        CaptureSkillCriticalRoll(player, skillId, forced: false);
+
+    internal static SkillCriticalRoll CaptureSkillCriticalRoll(Player player, ushort skillId, bool forced)
     {
         int effect = SkillEffectId(player, skillId) is { } id ? SkillsFor(player).EffectRow(id) : -1;
         var own = skillId == SkillCatalog.FirstSkillId
             ? SkillsFor(player).EffectStats(effect, 1).ToDictionary(kv => kv.Item1, kv => kv.Item2)
             : SupportedSkill(player, skillId).Stats;
-        return new(CriticalExtraRollsFor(player, CharacterPlayerStats(player), own));
+        return new(CriticalExtraRollsFor(player, CharacterPlayerStats(player), own)) { Forced = forced };
     }
 
     // Baited Breath (always_crit_while_holding_fishing_rod): while holding a Fishing Rod every hit is a critical strike
@@ -206,6 +209,14 @@ public static partial class Game
     static int DisplayedCriticalChance(Player player, int chance, Func<uint, int> get) =>
         Math.Min(chance > 0 && AlwaysCritical(player, get) ? 10_000 : chance,
             get(Stat.MaximumCriticalStrikeChanceIs50Pct) != 0 ? 5_000 : 10_000);
+
+    static long MainHandAbyssCriticalIncrease(Func<uint, int> get) =>
+        Math.Clamp((long)get(Stat.MainHandCriticalStrikeChancePlusPctPerMeleeAbyssJewelUpToPlus200Pct)
+            * Math.Max(0, get(Stat.NumberOfMeleeAbyssJewels)), 0, 200);
+
+    static long OffHandAbyssCriticalMultiplier(IReadOnlyDictionary<uint, int> stats) =>
+        Math.Clamp((long)stats.GetValueOrDefault(Stat.OffHandCriticalStrikeMultiplierPlusPerMeleeAbyssJewelUpToPlus100)
+            * Math.Max(0, stats.GetValueOrDefault(Stat.NumberOfMeleeAbyssJewels)), 0, 100);
 
     public static int AttackCriticalMultiplier(Player player, IReadOnlyDictionary<uint, int> playerStats,
         int effect = -1, IReadOnlyDictionary<uint, int>? own = null) =>

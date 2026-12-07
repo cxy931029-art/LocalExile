@@ -27,7 +27,8 @@ public static partial class Game
         var settings = MonsterPoisons.Settings.From(rows, hand, get, local, projectileAttack,
             ActorScale.Saturate((long)UnappliedAilmentDurationPct(player, StatConditions.PoisonedEnemy, get)
                 + RecentPoisonDurationPct(player, get)));
-        double factor = Math.Max(0, 1 + get(Stat.UniqueVolkuursClutchPoisonDurationPlusPctFinal) / 100d);
+        double factor = Math.Max(0, 1 + get(Stat.UniqueVolkuursClutchPoisonDurationPlusPctFinal) / 100d)
+            * Math.Max(0, 1 + get(Stat.ActiveSkillPoisonDurationPlusPctFinal) / 100d);
         bool alwaysPoisons = applyTriggeredSpellPoison && get(Stat.TriggeredSpellsPoisonOnHit) != 0;
         if (weaponClass is null && player is not null && hand == "off_hand")
             weaponClass = OffhandWeaponFor(player)?.ItemClass;
@@ -36,6 +37,8 @@ public static partial class Game
         return settings with
         {
             Seconds = settings.Seconds * factor,
+            UnclampedSeconds = settings.UnclampedSeconds * factor,
+            SecondsPerRecentPoison = settings.SecondsPerRecentPoison * factor,
             Chance = alwaysPoisons ? 100 : settings.Chance,
             WeaponCriticalChance = dagger ? ActorScale.Saturate((long)settings.WeaponCriticalChance
                 + get(Stat.ChanceToPoisonOnCriticalStrikeWithDaggerPct)) : settings.WeaponCriticalChance,
@@ -55,7 +58,7 @@ public static partial class Game
         var get = SupportedAilmentStats(player, skillId, playerStats, capturedInputs);
         var inputs = capturedInputs ?? SupportedHitInputsFor(player, skillId, weapon: weapon, addedChaos: addedChaos);
         string hand = inputs?.Secondary == true ? "secondary" : spell ? "spell" : "main_hand";
-        var rows = inputs is null ? [] : SupportedAilmentRowsFrom(inputs, hand, additionalIncreased);
+        var rows = inputs is null ? [] : SupportedAilmentRowsFrom(inputs, hand, additionalIncreased, capturePoisonAgainstVines: true);
         return WithOverheat(player, skillId, PoisonSettingsFrom(rows, hand, get,
             spell ? null : weapon is null ? MainHandLocalSources(player) : weapon.LocalSources,
             applyTriggeredSpellPoison: inputs?.ApplyTriggeredSpellPoison == true, player: player,
@@ -65,7 +68,12 @@ public static partial class Game
     /// <summary>The default melee attack's poison, from the rows <see cref="DefaultAttackIgnite"/> reads.</summary>
     public static MonsterPoisons.Settings DefaultAttackPoison(Player player, IReadOnlyDictionary<uint, int> playerStats,
         SkillCatalog.Unarmed? weapon = null, long additionalIncreased = 0, DamageConversion? conversion = null,
-        int? accuracy = null, TargetStateEffects targetEffects = default)
+        int? accuracy = null, TargetStateEffects targetEffects = default) =>
+        DefaultAttackPoisonForContact(player, playerStats, weapon, additionalIncreased, conversion, accuracy, targetEffects);
+
+    static MonsterPoisons.Settings DefaultAttackPoisonForContact(Player player, IReadOnlyDictionary<uint, int> playerStats,
+        SkillCatalog.Unarmed? weapon, long additionalIncreased, DamageConversion? conversion, int? accuracy,
+        TargetStateEffects targetEffects, int? freshTargetIncrease = null, int poisonDotMultiplierPlus = 0)
     {
         int Get(uint key) => playerStats.GetValueOrDefault(key);
         var sourceWeapon = weapon ?? WeaponFor(player);
@@ -78,6 +86,10 @@ public static partial class Game
             {
                 WeaponStats = sourceWeapon.LocalSources,
                 TargetIncreases = targetEffects.AilmentIncreases,
+                CapturePoisonAgainstVines = true,
+                PoisonTargetConditionsKnown = freshTargetIncrease.HasValue,
+                PoisonOnlyIncrease = freshTargetIncrease.GetValueOrDefault(),
+                PoisonDotMultiplierPlus = poisonDotMultiplierPlus,
             },
             raw, damageConversion, Get, additionalIncreased),
             "main_hand", Get, sourceWeapon.LocalSources, player: player, weaponClass: sourceWeapon.ItemClass);
@@ -112,16 +124,26 @@ public static partial class Game
         out double perSecond, out double seconds, bool playerOwned, bool? cursedBeforeHit, int lightningSkillChance)
     {
         perSecond = seconds = 0;
-        if (target.Dead || target.Life == 0 || settings.Seconds <= 0) return false;
+        if (target.Dead || target.Life == 0 || settings.OnlyFromCrit && !critical) return false;
+        if (settings.TargetConditions is not null)
+            settings = settings.ForTarget(target.Poisons.Stacks(now) == 0, target.Bleeds.IgnitedAt(now));
+        double duration = playerOwned && settings.SecondsPerRecentPoison != 0
+            ? settings.UnclampedSeconds + settings.SecondsPerRecentPoison * player.RecentEvents.Amount(StatConditions.PoisonedEnemy, now)
+            : settings.Seconds;
+        if (duration <= 0) return false;
         double phys = mitigated[DamageType.Physical].Min;
         double chaos = mitigated[DamageType.Chaos].Min;
 
         int Player(uint key) => playerStats.GetValueOrDefault(key);
         int Skill(uint name) => skill is not null && name is var key ? skill.GetValueOrDefault(key) : 0;
         int Get(uint name) => Player(name) + Skill(name);
+        bool poisonAgainstVines = playerOwned && settings.AllDamageAgainstVines is { } vineDamage
+            && (critical ? vineDamage.CriticalMax : vineDamage.Max) > 0
+            && HasMonsterGraspingVinesLocked(target, now, Player(Stat.UniqueBootsAllDamageInflictsPoisonAgainstEnemiesWithAtLeastXGraspingVines));
         bool allDamage = poisonSkill.AllDamage || settings.AllDamageWithTriggeredSpell
-            || Get(Stat.AllDamageCanPoison) != 0 || !spell && !settings.Secondary && settings.AllDamageWithWeapon;
-        if ((allDamage ? mitigated.MinTotal : phys + chaos) <= 0) return false;
+            || poisonAgainstVines || Get(Stat.AllDamageCanPoison) != 0 || !spell && !settings.Secondary && settings.AllDamageWithWeapon;
+        double lightning = Get(Stat.BaseLightningDamageCanPoison) != 0 ? mitigated[DamageType.Lightning].Min : 0;
+        if ((allDamage ? mitigated.MinTotal : phys + chaos + lightning) <= 0) return false;
 
         if (MonsterPoisons.Prohibited(Get)) return false;
         int stackLimit = Get(Stat.CannotPoisonEnemiesWithXPoisons);
@@ -143,15 +165,17 @@ public static partial class Game
             chance += (long)Get(Stat.ChanceToPoisonPctVsCursedEnemies)
                 + Get(Stat.ChanceToIgniteFreezeShockAndPoisonPlusPctVsCursedEnemies);
 
-        if (!settings.TriggeredSpellPoisonsOnHit
+        if (!settings.TriggeredSpellPoisonsOnHit && !poisonAgainstVines
             && (chance <= 0 || !RandomRolls.Chance((int)Math.Clamp(chance, 0, 100), 100, random))) return false;
         if (target.Mods.Effects[Stat.CannotBePoisoned] != 0) return false;
         int avoid = target.Mods.Effects[Stat.AvoidPoisonPct];
         if (avoid > 0 && RandomRolls.Chance(avoid, 100, random)) return false;
 
-        var (min, max) = critical ? (settings.CriticalMin, settings.CriticalMax) : (settings.Min, settings.Max);
+        var ranges = poisonAgainstVines && settings.AllDamageAgainstVines is { } vines
+            ? vines : new(settings.Min, settings.Max, settings.CriticalMin, settings.CriticalMax);
+        var (min, max) = critical ? (ranges.CriticalMin, ranges.CriticalMax) : (ranges.Min, ranges.Max);
         perSecond = min + (Math.Max(min, max) - min) * random.NextDouble();
-        seconds = settings.Seconds * MonsterPoisons.SelfDuration(name => target.Mods.Effects[name]);
+        seconds = duration * MonsterPoisons.SelfDuration(name => target.Mods.Effects[name]);
         // Master Toxicist: "Poisons you inflict during any Flask Effect have N% chance to deal 100% more Damage", rolled for
         // each poison applied.
         int doubleChance = Get(Stat.PathfinderPoisonDamagePlus100PctFinalChanceDuringFlaskEffect) is var finalChance and > 0 && AnyFlaskEffect(player)

@@ -215,7 +215,8 @@ public static class StatConditions
             or "minion_chance_to_deal_double_damage_while_on_full_life_%"
             or "minion_no_extra_bleed_damage_while_moving"
             or "extra_damage_taken_from_crit_while_no_power_charges_+%"
-            or "no_extra_bleed_damage_while_moving";
+            or "no_extra_bleed_damage_while_moving"
+            or "inflict_hallowing_flame_on_hit_while_on_consecrated_ground";
 
     static string? StateSuffix(string statId) => statId switch
     {
@@ -432,6 +433,7 @@ public static class StatConditions
             "always_frostburn" => "virtual_always_inflict_frostburn",
             "always_sap" => "virtual_always_inflict_sapped",
             "deal_no_damage" => "base_deal_no_damage",
+            "gain_perfect_agony" => "keystone_ailment_crit",
             "critical_strike_multiplier_+" or "global_critical_strike_multiplier_+" => "base_critical_strike_multiplier_+",
             "critical_strike_multiplier_+%" => "base_critical_strike_multiplier_+",
             "global_critical_strike_chance_+%" => "critical_strike_chance_+%",
@@ -455,7 +457,7 @@ public static class StatConditions
             "fire_penetration_%" or "reduce_enemy_fire_resistance_%" => "base_reduce_enemy_fire_resistance_%",
             "reduce_enemy_cold_resistance_%" => "base_reduce_enemy_cold_resistance_%",
             "reduce_enemy_lightning_resistance_%" => "base_reduce_enemy_lightning_resistance_%",
-            "elemental_penetration_%" => "base_penetrate_elemental_resistances_%",
+            "elemental_penetration_%" or "damage_penetrates_%_elemental_resistance" => "base_penetrate_elemental_resistances_%",
             "block_%" => "additional_block_%",
             "chance_to_deal_triple_damage_%" => "base_chance_to_deal_triple_damage_%",
             "double_damage_chance_%" => "chance_to_deal_double_damage_%",
@@ -560,6 +562,8 @@ public static class StatConditions
             return exists("global_defences_+%") ? ["global_defences_+%"] : [];
         if (statId == "attack_and_movement_speed_+%_if_you_have_beast_minion")
             return [.. new[] { "attack_speed_+%", "base_movement_velocity_+%" }.Where(exists)];
+        if (statId == "life_gain_per_target_if_have_used_a_vaal_skill_recently")
+            return [.. new[] { "base_life_gain_per_target", "base_life_gained_on_spell_hit" }.Where(exists)];
         if (statId == "avoid_freeze_and_chill_%_if_you_have_used_a_fire_skill_recently")
             return [.. new[] { "base_avoid_freeze_%", "base_avoid_chill_%" }.Where(exists)];
         if (plainName == "avoid_elemental_damage_%")
@@ -667,7 +671,7 @@ public static class StatConditions
         ("have_used_a_minion_skill", UsedMinionSkill, false), ("used_a_minion_skill", UsedMinionSkill, false),
         ("player_minion_died", OwnedMinionDied, false), ("crit_with_a_herald_skill", CritWithHerald, false),
         ("cast_a_mark_spell", CastMarkSpell, false), ("cast_a_spell", CastSpell, false), ("cast_spell", CastSpell, false),
-        ("attacked", Attacked, false), ("impaled", Impaled, false), ("taken_damage", TakenDamage, false),
+        ("attacked", Attacked, false), ("impaled", Impaled, false), ("taken_damage", TakenAnyDamage, false),
         ("inflicted_exposure", InflictedExposure, false), ("stunned_an_enemy", StunnedEnemy, false),
         ("enemy_frozen", FrozeEnemy, false),
         ("swapped_stance", ChangedStance, false), ("changed_stances", ChangedStance, false),
@@ -1053,6 +1057,8 @@ public static class StatConditions
     public static bool TryRecentAmount(string id, out string key, out long unit, out int? cap)
     {
         key = ""; unit = 1; cap = null;
+        // Impact applies the shared amount to its own kill window and cap.
+        if (id == "slayer_area_of_effect_+%_per_enemy_killed_recently_up_to_50%") return false;
         var match = RecentAmountId.Match(id);
         if (!match.Success) return false;
         if (match.Groups["unit"].Success && (!long.TryParse(match.Groups["unit"].Value, out unit) || unit <= 0)) return false;

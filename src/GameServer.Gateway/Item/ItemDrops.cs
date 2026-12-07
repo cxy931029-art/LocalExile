@@ -1032,6 +1032,10 @@ public sealed class ItemDrops
         Container(level, count, increasedRarity, rng, accepts, null);
 
     public IReadOnlyList<Drop> Container(int level, int count, int increasedRarity, Random rng,
+        Func<ItemCatalog.BaseType, bool>? accepts, DropContext? context) =>
+        Container(level, count, increasedRarity, rng, accepts, context, out _);
+
+    public IReadOnlyList<Drop> Container(int level, int count, int increasedRarity, Random rng,
         Func<ItemCatalog.BaseType, bool>? accepts, DropContext? context, double rarityMultiplier = 1.0,
         double uniqueMultiplier = 1.0) =>
         Container(level, count, increasedRarity, rng, accepts, context, out _, rarityMultiplier, uniqueMultiplier);

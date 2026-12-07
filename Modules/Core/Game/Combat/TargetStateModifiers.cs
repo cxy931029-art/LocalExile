@@ -83,8 +83,8 @@ public readonly record struct TargetStateSnapshot(
             && (playerId != 0 ? target.Curses.HasMark(playerId, now) : HasAnyMark(target.Curses, now)));
         bool hindered = target.HinderedUntil > now || target.TotemHinderedUntil > now
             || target.Effects[Stat.IsHindered] != 0
-            || (target.WitherHinders is { Count: > 0 } wh && HasActiveWitherHinder(wh, now));
-        bool intimidated = target.IntimidatedUntil > now || HasPlayerAura(target, Game.IntimidatedBuffRow);
+            || Game.VariableHinder(target, now) > 0;
+        bool intimidated = target.IntimidatedUntil > now || Game.HasPlayerAura(target, Game.IntimidatedBuffRow);
         bool taunted = target.TauntedUntil > now || (target.DecoyTaunt is { } dt && dt.Until > now);
         bool coveredInAsh = target.CoveredInAshUntil > now || Game.HasNearbyAsh(target);
         bool withered = HasActiveWither(target, now);
@@ -140,26 +140,13 @@ public readonly record struct TargetStateSnapshot(
         return snapshot;
     }
 
-    internal static int CountActiveCurses(SpawnedMonster target, double now)
-    {
-        if (!target.HasCurses) return 0;
-        int count = 0;
-        foreach (var curse in target.Curses.All.Values)
-            if (curse.Until > now) count++;
-        return count;
-    }
+    internal static int CountActiveCurses(SpawnedMonster target, double now) =>
+        target.HasCurses ? target.Curses.CountActive(now) : 0;
 
     static bool HasAnyMark(MonsterCurses curses, double now)
     {
         foreach (var curse in curses.All.Values)
             if (curse.Mark && curse.Until > now) return true;
-        return false;
-    }
-
-    static bool HasActiveWitherHinder(List<(double Until, int Pct)> hinders, double now)
-    {
-        foreach (var (until, _) in hinders)
-            if (until > now) return true;
         return false;
     }
 
@@ -172,8 +159,8 @@ public readonly record struct TargetStateSnapshot(
 
     static bool HasActiveWither(SpawnedMonster target, double now)
     {
-        foreach (var (until, _, _) in target.Withered)
-            if (until > now) return true;
+        foreach (var stack in target.Withered)
+            if (stack.Until > now) return true;
         return false;
     }
 }

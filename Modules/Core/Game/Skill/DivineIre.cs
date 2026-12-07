@@ -20,7 +20,7 @@ public static partial class Game
         public readonly bool BeamOnly = beamOnly;
         public (int X, int Y) Aim = aim;
         public ProjectileVector Direction = new(1, 0);
-        public int Stages;
+        public int Stages, LifePaid;
     }
 
     static readonly RuleTable<Player, DivineIreChannel> DivineIreChannels = new();
@@ -90,7 +90,7 @@ public static partial class Game
     }
 
     static void PulseDivineIre(Player player, DivineIreChannel channel,
-        (ushort Id, int Effect, string Name, int Level, int Quality, uint Gem) gem, double pact)
+        (ushort Id, int Effect, string Name, int Level, int Quality, uint Gem) gem, double pact, int lifePaid)
     {
         using var mutation = ProjectileMutation(player);
         double now = AreaTime(player);
@@ -101,6 +101,7 @@ public static partial class Game
             return;
         }
         var session = ProjectilesFor(player);
+        channel.LifePaid = lifePaid;
         int next = channel.Stages + 1;
         var stats = channel.Gem.Stats;
         if (!channel.BeamOnly)
@@ -122,7 +123,8 @@ public static partial class Game
                 var hit = AreaSkillHitForUse(null, player, channel.Skill, gem, origin, origin, immediate: true,
                     sequence: channel.Sequence, channelGeneration: channel.Generation, actionToken: channel.Action,
                     scheduledSession: session, radiusOverride: radius, contactTargets: targets, hitAndAilmentMore: more,
-                    onDirectHit: GainStageOnContact);
+                    onDirectHit: GainStageOnContact,
+                    sacrifice: new(player, channel.Skill, gem.Effect, gem.Gem, lifePaid: lifePaid));
                 if (!hit.IsCompleted) throw new InvalidOperationException("Divine Ire zap contact must not yield.");
                 hit.GetAwaiter().GetResult();
             }
@@ -169,6 +171,7 @@ public static partial class Game
         var (beam, halfWidth, hit, ailment) = DivineIreBeam(stats, caster, channel.Stages);
         double more = DivineIreFocusedMore(channel, now, pact);
         var critical = CaptureSkillCriticalRoll(player, channel.Skill);
+        var sacrifice = new SacrificeUse(player, channel.Skill, gem.Effect, gem.Gem, lifePaid: channel.LifePaid, triggered: true);
 
         if (beam) Contact(DivineIreBeamLength + (int)Math.Ceiling(halfWidth), hit, ailment, InBeam);
         if (!channel.BeamOnly)
@@ -187,7 +190,7 @@ public static partial class Game
             var contact = AreaSkillHitForUse(null, player, channel.Skill, gem, origin, origin, immediate: true,
                 sequence: channel.Sequence, criticalRoll: critical, radiusOverride: radius, nearbyOnly: true,
                 scheduledSession: session, triggeredCurrent: () => DivineIreLive(player, channel),
-                hitAndAilmentMore: more, hitMore: hits, ailmentMore: ailments,
+                hitAndAilmentMore: more, hitMore: hits, ailmentMore: ailments, sacrifice: sacrifice,
                 targetFilter: (id, at) => shape(at) && DivineIreVisible(player, origin, at)
                     && player.Area.Monsters.TryGetValue(id, out var monster) && !monster.WorldHidden);
             if (!contact.IsCompleted) throw new InvalidOperationException("Divine Ire release contact must not yield.");

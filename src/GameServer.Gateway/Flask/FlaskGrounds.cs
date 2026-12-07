@@ -158,6 +158,9 @@ public static class FlaskGrounds
         public bool GrantsCurseImmunity { get; init; }
         public int LifeRegenerationPerMinutePct { get; init; } = DefaultConsecratedRegenPerMinutePct;
         public int AdditionalLingerMs { get; init; }
+        public int MaximumChaosResistance { get; init; }
+        public bool GrantsShieldRegeneration { get; init; }
+        public int ShieldRegenerationLingerMs { get; init; }
         public bool Covers((int X, int Y) at) => (at.X - X) * (at.X - X) + (at.Y - Y) * (at.Y - Y) <= Radius * Radius;
     }
 
@@ -182,9 +185,9 @@ public static class FlaskGrounds
         double _lingerSeconds, _profaneLingerSeconds, _lastCovered = double.NegativeInfinity;
         Ground? _stationary;
         double _lastCurseImmune = double.NegativeInfinity, _lastEnhancedRegen = double.NegativeInfinity;
-        Coverage _coverage, _curseCoverage, _enhancedRegenCoverage;
+        Coverage _coverage, _curseCoverage, _enhancedRegenCoverage, _shieldRegenCoverage;
         int _enhancedRegen, _lastEnhancedRegenValue;
-        bool _curseImmune;
+        bool _curseImmune, _shieldRegeneration;
 
         public bool Any
         {
@@ -265,16 +268,22 @@ public static class FlaskGrounds
             OnConsecrated(alive, now, coverage, curseCoverage, default, 0, resolveLinger);
 
         public bool OnConsecrated(bool alive, double now, Coverage coverage, Coverage curseCoverage,
-            Coverage enhancedRegenCoverage, int enhancedRegen, Func<Coverage, Coverage, double, Coverage>? resolveLinger)
+            Coverage enhancedRegenCoverage, int enhancedRegen, Func<Coverage, Coverage, double, Coverage>? resolveLinger) =>
+            OnConsecrated(alive, now, coverage, curseCoverage, enhancedRegenCoverage, enhancedRegen, resolveLinger,
+                shieldRegenCoverage: default);
+
+        public bool OnConsecrated(bool alive, double now, Coverage coverage, Coverage curseCoverage,
+            Coverage enhancedRegenCoverage, int enhancedRegen, Func<Coverage, Coverage, double, Coverage>? resolveLinger,
+            Coverage shieldRegenCoverage)
         {
             lock (_lock)
             {
                 if (!alive)
                 {
                     _lastCovered = _lastCurseImmune = _lastEnhancedRegen = double.NegativeInfinity;
-                    _coverage = _curseCoverage = _enhancedRegenCoverage = default;
+                    _coverage = _curseCoverage = _enhancedRegenCoverage = _shieldRegenCoverage = default;
                     _enhancedRegen = _lastEnhancedRegenValue = 0;
-                    _curseImmune = false;
+                    _curseImmune = _shieldRegeneration = false;
                     return false;
                 }
                 if (coverage.Inside) _lastCovered = now;
@@ -291,7 +300,9 @@ public static class FlaskGrounds
                     ?? enhancedRegenCoverage;
                 _enhancedRegen = enhancedRegenCoverage.Inside || now < EnhancedRegenLingerEnd
                     ? _lastEnhancedRegenValue : 0;
-                return coverage.Inside || now < ConsecratedLingerEnd;
+                _shieldRegenCoverage = resolveLinger?.Invoke(_shieldRegenCoverage, shieldRegenCoverage, now) ?? shieldRegenCoverage;
+                _shieldRegeneration = shieldRegenCoverage.Inside || now < _shieldRegenCoverage.LingersUntil;
+                return coverage.Inside || now < ConsecratedLingerEnd || _shieldRegeneration;
             }
         }
 
@@ -340,6 +351,7 @@ public static class FlaskGrounds
                 if (_consecrated is not null) Next(ConsecratedLingerEnd);
                 if (_curseImmune) Next(CurseLingerEnd);
                 if (_enhancedRegen != 0) Next(EnhancedRegenLingerEnd);
+                if (_shieldRegeneration && _shieldRegenCoverage.LingersUntil is double until) Next(until);
                 foreach (var (_, profane) in _profane) Next(profane.LastCovered + _profaneLingerSeconds);
                 return double.IsFinite(next) ? next : null;
             }
@@ -531,6 +543,7 @@ public static class FlaskGrounds
         }
 
         public bool CurseImmune { get { lock (_lock) return _curseImmune; } }
+        public bool ShieldRegeneration { get { lock (_lock) return _shieldRegeneration; } }
         public int EnhancedLifeRegenerationPerMinutePct { get { lock (_lock) return _enhancedRegen; } }
 
         /// <summary>Whether the player currently carries the ground_consecration effect maintained by the ticker.</summary>

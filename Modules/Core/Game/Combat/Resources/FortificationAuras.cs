@@ -191,6 +191,7 @@ public static partial class Game
         if (!skipPeerShare)
             session.State.SetRecoveryFloors(now, ally.KingmakerFortify, minimumOverride);
         var value = session.Read(now, addedMax, ally.KingmakerFortify, minimumOverride);
+        if (!skipPeerShare) session.State.SetRecoveryFloors(now, ally.KingmakerFortify, minimumOverride);
         int above20 = Math.Max(0, value.Current - 20);
         int speed = above20 * GetStat(Stat.AttackSpeedPlusPctPerFortificationAbove20);
         int defenceMore = above20 * GetStat(Stat.ArmourEvasionRatingPlusPctFinalPerFortificationAbove20);

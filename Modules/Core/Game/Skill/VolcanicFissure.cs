@@ -45,13 +45,19 @@ public static partial class Game
         (ushort Id, int Effect, string Name, int Level, int Quality, uint Gem) gem,
         (int X, int Y) from, (int X, int Y) end, double now, int epoch, SkillCriticalRoll roll,
         ushort sequence, int repeat, double more, bool cryExerted, bool seismicExerted, double radiusMore,
-        int? rallyingDamage, ProjectileUse? prepared = null, uint? mirage = null)
+        int? rallyingDamage, int fistArea = 0, ProjectileUse? prepared = null, uint? mirage = null)
     {
         var aim = FissureMortarAim(from, end);
         var target = ((int)Math.Round(aim.X), (int)Math.Round(aim.Y));
+        SupportedGem? source = null;
+        if (fistArea != 0)
+        {
+            var supported = SupportedSkill(player, skillId);
+            source = supported with { Stats = WithIncreasedSkillArea(supported.Stats, fistArea) };
+        }
         var use = prepared ?? CaptureGemProjectile(player, session, skillId, gem, target, roll, weaponHand: null, sequence: sequence,
-            cryExerted: cryExerted, repeat: repeat, otherWarcryExertions: seismicExerted ? 1 : 0, rallyingDamage: rallyingDamage,
-            seismicExerted: seismicExerted);
+            cryExerted: cryExerted, repeat: repeat, capturedSkill: source, otherWarcryExertions: seismicExerted ? 1 : 0,
+            rallyingDamage: rallyingDamage, seismicExerted: seismicExerted);
         var shot = (ProjectileOffense)use.Payload!;
         var volley = FissureMortarVolley(player, use, from, end, sequence, (uint)repeat, radiusMore, mirage);
         session.Schedule(ProjectileRuntime.Time(now + GroundSlamWave.AdvanceSeconds(Dist(from, end))),
