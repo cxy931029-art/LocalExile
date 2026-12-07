@@ -1,3 +1,5 @@
+using GameServer.Core.World;
+
 namespace GameServer.Gateway.Tests;
 
 public sealed class VaalImmortalCallTests
@@ -38,6 +40,26 @@ public sealed class VaalImmortalCallTests
             GameServer.Core.World.DamagePacket.Of(GameServer.Core.World.DamageType.Physical, 100_000, 100_000)));
         Assert.Equal(1u, Game.VaalImmortalCallLife(f.Player, 0, castAt));
         Assert.Equal(0u, Game.VaalImmortalCallLife(f.Player, 0, castAt + 2.5));
+
+        var culler = new SpawnedMonster("culler", new(100, 100, castAt), 0, 0, 100)
+        {
+            Hostile = true,
+            EncounterStats = new Dictionary<uint, int>
+            {
+                [Stat.KillEnemyOnHitIfUnder20PctLife] = 1,
+                [Stat.RemovePctOfCurrentManaOnHit] = 50,
+            },
+        };
+        var attack = new MonsterAttack(0, 1, 10, DamagePacket.Of(DamageType.Physical, 1, 1)) { Secondary = true };
+        foreach (var (at, expectedLife) in new[] { (castAt, 1u), (castAt + 2.5, 0u) })
+        {
+            f.Player.PlayerLife = Math.Min(20u, f.Player.PlayerMaxLife / 5);
+            f.Player.PlayerMana = 100;
+            var hit = Assert.IsType<Game.MonsterHitOutcome>(
+                Game.CommitMonsterHitLocked(f.Player, 200, culler, attack, at, (100, 100), (100, 100), false));
+            Assert.Equal(expectedLife, hit.Life);
+            Assert.Equal(50u, hit.Mana);
+        }
     }
 
     [Fact]

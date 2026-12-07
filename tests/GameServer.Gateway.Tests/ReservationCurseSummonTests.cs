@@ -49,6 +49,18 @@ public sealed partial class ReservationCurseSummonTests
         int loss = Game.ApplyGroundDegenOverTime(player, 0, 1, 1, 1, default, false, stats.GetValueOrDefault,
             ref trapCarry, ref physicalCarry, out _, stats);
         Assert.Equal(180, loss);
+
+        // Clamp the combined modifiers after adding them, including a Cloud reduction below -100%.
+        battle.StatOverrides[Stat.ChaosDamageTakenOverTimePlusPctWhileInCausticCloud] = -125;
+        battle.StatOverrides[Stat.ChaosDamageTakenOverTimePlusPct] = 150;
+        await Game.AddPlayerDebuff(player, 207, 0, new Dictionary<uint, int>
+        {
+            [Stat.BaseChaosDamageTakenPerMinute] = normal.Stats[Stat.BaseChaosDamageTakenPerMinute],
+        }, 30);
+        stats = Game.PlayerStatValues(player);
+        Assert.Equal(100, player.Degens.Other, 6);
+        Assert.Equal(125, Game.ApplyGroundDegenOverTime(player, 1, 2, 1, 1, default, false, stats.GetValueOrDefault,
+            ref trapCarry, ref physicalCarry, out _, stats));
     }
 
     [Fact]

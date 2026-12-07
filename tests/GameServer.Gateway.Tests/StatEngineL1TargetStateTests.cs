@@ -462,7 +462,19 @@ public sealed class StatEngineL1TargetStateTests
         bleedVictim.Bleeds.TryApply(new MonsterIgnites.Settings(100, 30, 30, 30, 30, 5, Stacks: 1), false, now, 0, false, new Random(7), out _);
         Game.AilmentsOnHitLocked(f.Player, 99, bleedVictim, DamagePacket.Of(DamageType.Physical, 100, 100),
             spell: false, critical: false, criticalMultiplier: 150, ailmentStats, null, now, new Random(8), default(Game.AttackAilmentGains));
+        Assert.True(bleedVictim.Ailments.Shattered);
         Assert.True(f.Player.RecentEvents.Happened(StatConditions.ShatteredEnemy, now));
+
+        foreach (var (rarity, playerHit) in new[] { (MonsterRarity.Unique, true), (MonsterRarity.Normal, false) })
+        {
+            var survivor = NewMonster(catalog, "keeps-corpse", rarity, life: 0, maxLife: 500);
+            survivor.Dead = true;
+            survivor.Bleeds.TryApply(new MonsterIgnites.Settings(100, 30, 30, 30, 30, 5, Stacks: 1),
+                false, now, 0, false, new Random(7), out _);
+            Game.AilmentsOnHitLocked(f.Player, 98, survivor, DamagePacket.Of(DamageType.Physical, 100, 100),
+                spell: false, critical: false, criticalMultiplier: 150, ailmentStats, null, now, new Random(8), playerHit: playerHit);
+            Assert.False(survivor.Ailments.Shattered);
+        }
 
         Game.AilmentsOnHitLocked(f.Player, 42, boss, DamagePacket.Of(DamageType.Physical, 100, 100),
             spell: false, critical: false, criticalMultiplier: 150, ailmentStats, null, now, new Random(9), default(Game.AttackAilmentGains));

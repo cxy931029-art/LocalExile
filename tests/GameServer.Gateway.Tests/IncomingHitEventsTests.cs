@@ -226,6 +226,24 @@ public sealed class IncomingHitEventsTests
     }
 
     [Fact]
+    public void Player_vines_clear_the_area_buff_on_rule_unload()
+    {
+        using var battle = new ArrowRainAndMirageTests.Battle("Fireball");
+        var player = battle.Player;
+        battle.StatOverrides[Stat.AlwaysTakeCriticalStrikes] = 1;
+        battle.StatOverrides[Stat.GainXGraspingVinesWhenYouTakeACriticalStrike] = 2;
+        var attack = new MonsterAttack(0, 1, 10, DamagePacket.Of(DamageType.Physical, 10, 10)) { Spell = true };
+        Assert.True(Game.CommitMonsterHitLocked(player, 200, battle.Enemy, attack, 1,
+            (100, 100), (120, 100), checkRange: false)?.Critical);
+        const ushort vinesRow = 981;
+        Assert.NotNull(player.Area.Buffs.Get(player.Id, vinesRow, player.Id));
+
+        new Game.TimedSkillBuffCleanup().Dispose();
+
+        Assert.Null(player.Area.Buffs.Get(player.Id, vinesRow, player.Id));
+    }
+
+    [Fact]
     public void Monster_hit_event_reports_mitigation_and_actual_pool_loss_for_direct_and_essence_hits()
     {
         using var battle = new ArrowRainAndMirageTests.Battle("Fireball");
