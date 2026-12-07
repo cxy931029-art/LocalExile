@@ -292,7 +292,8 @@ public static partial class Game
             if (skills.IsAttack(effect)) player.RecentEvents.Record(StatConditions.UsedAttack, now);
             if (skills.IsSpell(effect) && !skills.IsAttack(effect)) player.RecentEvents.Record(StatConditions.CastSpell, now);
         }
-        var useStats = PlayerStatValues(player);
+        // An off-frame full build would refresh conditional pools before the caller has settled the skill use.
+        var useStats = StatsPublishedByFrame(player) ? PlayerStatValues(player) : StatSourceValues(player);
         var raw = useStats;
         if (activated && useStats.GetValueOrDefault(Stat.SelfFireDamageOnSkillUse) is > 0 and var selfFireDamage)
         {
@@ -302,7 +303,7 @@ public static partial class Game
             raw = PlayerStatValues(player);
         }
         if (activated && RandomRolls.Chance(useStats.GetValueOrDefault(Stat.EnergyShieldRechargesOnSkillUseChancePct), 100, AreaRng(player)))
-            player.EnergyShield.StartRecharge(now, raw.GetValueOrDefault);
+            player.EnergyShield.StartRecharge(now, PlayerStatValues(player).GetValueOrDefault);
         if (activated && effect >= 0)
         {
             BlindOnElementalSkillUseLocked(player, effect, now, raw);
