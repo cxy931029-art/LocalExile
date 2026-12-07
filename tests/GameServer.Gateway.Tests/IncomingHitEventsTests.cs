@@ -225,8 +225,7 @@ public sealed class IncomingHitEventsTests
         }
     }
 
-    [Fact]
-    public void Player_vines_clear_the_area_buff_on_rule_unload()
+    static void VerifyPlayerVinesClearTheAreaBuffOnRuleUnload()
     {
         using var battle = new ArrowRainAndMirageTests.Battle("Fireball");
         var player = battle.Player;
@@ -246,6 +245,7 @@ public sealed class IncomingHitEventsTests
     [Fact]
     public void Monster_hit_event_reports_mitigation_and_actual_pool_loss_for_direct_and_essence_hits()
     {
+        VerifyPlayerVinesClearTheAreaBuffOnRuleUnload();
         using var battle = new ArrowRainAndMirageTests.Battle("Fireball");
         var player = battle.Player;
         player.Clock.Start();
