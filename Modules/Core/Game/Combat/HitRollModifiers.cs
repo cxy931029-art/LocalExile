@@ -38,7 +38,9 @@ public readonly record struct HitRollModifiers(int DamageExtraRolls = 0, int Ene
                     ? ActorScale.Saturate((long)Raw(key) + Raw(Stat.ChanceToDealDoubleDamagePctWhileAtLeast200Strength))
                     : Raw(key);
         return new(
-            Read(Stat.BaseExtraDamageRolls), Read(Stat.BaseEnemyExtraDamageRolls),
+            Read(Stat.BaseExtraDamageRolls), ActorScale.Saturate((long)Read(Stat.BaseEnemyExtraDamageRolls)
+                + (Read(Stat.CursedByVulnerability) != 0 || Read(Stat.YouAreCursedWithVulnerability) != 0
+                    ? Read(Stat.EnemyExtraDamageRollsWhileAffectedByVulnerability) : 0)),
             Read(Stat.BaseChanceToDealTripleDamagePct), Read(Stat.MarauderHiddenAscendancyDamagePlusPctFinal),
             Read(Stat.TreatEnemyResistancesAsNegatedOnElementalDamageHitPctChance),
             Read(Stat.EnemyHitsPctChanceToTreatElementalResistancesAs90Pct),

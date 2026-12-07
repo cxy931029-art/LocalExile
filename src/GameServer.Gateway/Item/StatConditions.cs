@@ -93,6 +93,7 @@ public static class StatConditions
         "spell_block_while_dual_wielding_%",
         FullShieldSuppression,
         // PanelStats.WhileMoving consumes these live from player.Walk.Moving(now).
+        "life_regeneration_per_minute_while_moving",
         "life_regeneration_rate_per_minute_%_while_moving",
         "life_regeneration_rate_per_minute_%_while_stationary",
         "mana_regeneration_rate_+%_while_moving",
@@ -779,7 +780,8 @@ public static class StatConditions
         if (statId == FullShieldSuppression || IsRecipientRule(statId)) return static _ => State.None;
         // PanelStats.WhileMoving evaluates these live against player.Walk.Moving(now); keep them intact on their own ids.
         // TotemSummonedLocked reads Sleepless Sentries on pre-summon playerStats before SummonedTotem is recorded.
-        if (statId is "life_regeneration_rate_per_minute_%_while_moving"
+        if (statId is "life_regeneration_per_minute_while_moving"
+            or "life_regeneration_rate_per_minute_%_while_moving"
             or "life_regeneration_rate_per_minute_%_while_stationary"
             or "mana_regeneration_rate_+%_while_moving"
             or "intimidate_enemies_for_4_seconds_on_block_while_holding_a_shield"
