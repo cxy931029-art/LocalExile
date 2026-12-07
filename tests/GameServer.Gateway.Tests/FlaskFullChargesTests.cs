@@ -66,5 +66,16 @@ public class FlaskFullChargesTests
         await Game.GainFlaskCharges(player, (_, _) => 1, "hideout refill");
         await Game.DrainFlaskTriggers(player);
         Assert.Equal(utility.MaxCharges, Held());
+
+        var fieldMedicine = new Game.LifeFlaskHitCooldown();
+        var oldArea = player.Area;
+        var nextArea = new GameArea(1);
+        fieldMedicine.Start(oldArea, 300);
+        Assert.True(fieldMedicine.IsActive(oldArea, 300.5));
+        Assert.False(fieldMedicine.IsActive(nextArea, 0));
+        fieldMedicine.Start(nextArea, 0);
+        Assert.True(fieldMedicine.IsActive(nextArea, 0.5));
+        Assert.False(fieldMedicine.IsActive(nextArea, 1));
+        Assert.False(fieldMedicine.IsActive(oldArea, 300.5));
     }
 }

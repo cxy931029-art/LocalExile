@@ -288,6 +288,24 @@ public sealed class StatEngineL2MetaUniquesTests
         Assert.Equal(DamageType.Cold, bleed.Type);
         Assert.Equal(498u, bleed.Shield);
         Assert.Equal(bleed.Shield - (uint)bleed.Amount, player.EnergyShield.Current);
+
+        player.LightningGroundDotCarry = .5;
+        player.PlayerLife = 0;
+        player.InvalidateIncomingHits();
+        Assert.Equal(0, player.LightningGroundDotCarry);
+
+        var monster = new SpawnedMonster("poison regen", new(100, 100, 0), 0, 0, 1000)
+        {
+            Hostile = true,
+            Life = 500,
+            EncounterStats = new Dictionary<uint, int> { [Stat.LifeRegenerationRatePerMinutePct] = 600 },
+        };
+        Assert.True(monster.Poisons.Add(1, 1, 2, default, player, preventsLifeRegeneration: true));
+        Dictionary<uint, SpawnedMonster> monsters = new() { [1] = monster };
+        Assert.Empty(Game.RegenerateMonstersLocked(monsters, 1, now: 2));
+        Assert.Equal(500u, monster.Life);
+        Assert.Single(Game.RegenerateMonstersLocked(monsters, 2, now: 4));
+        Assert.Equal(600u, monster.Life);
     }
 
     [Fact]

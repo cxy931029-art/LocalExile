@@ -29,6 +29,7 @@ public sealed class StatAuditP0CoreTests
         bool projectedNova = false;
         int hallowMagnitude = 0;
         int consecrateVsRare = 0;
+        bool replicaHallow = false;
         using var stats = GameEvents.PlayerStatSources.Add("Game", (owner, values) =>
         {
             if (!ReferenceEquals(owner, player)) return values;
@@ -37,6 +38,7 @@ public sealed class StatAuditP0CoreTests
             if (projectedNova) values[Stat.NovaSpellsCastAtTargetLocation] = 1;
             if (hallowMagnitude != 0) values[Stat.HallowingFlameMagnitudePlusPct] = hallowMagnitude;
             if (consecrateVsRare != 0) values[Stat.CreateConsecratedGroundOnHitPctVsRareOrUniqueEnemy] = consecrateVsRare;
+            if (replicaHallow) values[Stat.InflictHallowingFlameOnHitWhileOnConsecratedGround] = 1;
             return values;
         });
 
@@ -135,7 +137,13 @@ public sealed class StatAuditP0CoreTests
             clock.At += 1;
             fixture.Session.AdvanceTo(ProjectileRuntime.Time(clock.At));
             await Game.AreaSkillHit(player, doubleStrikeId, doubleStrike, (100, 100), (104, 100), immediate: true);
-            Assert.Contains(player.FlaskGrounds.Grounds, g => g.Kind == FlaskGrounds.Kind.ConsecratedGround);
+            var ground = player.FlaskGrounds.Grounds.First(g => g.Kind == FlaskGrounds.Kind.ConsecratedGround);
+            player.Walk.Teleport(ground.X, ground.Y, clock.At);
+            var replicaTarget = new SpawnedMonster("replica hallow", new(104, 100, 0), 0, 0, 100_000) { Hostile = true };
+            replicaHallow = true;
+            Assert.NotNull(Game.ApplyMonsterHitLocked(player, replicaTarget, 1));
+            Assert.True(replicaTarget.HallowingFlameUntil > clock.At);
+            Assert.Equal(50.0, replicaTarget.HallowingFlamePct, 6);
         }
         finally
         {
