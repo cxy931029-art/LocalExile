@@ -29,6 +29,21 @@ public static partial class Game
     internal static IEnumerable<MonsterPlacedObjects.Ground> HostileGroundsIn(GameArea area) =>
         HostileGrounds.TryGetValue(area, out var grounds) ? grounds.Values : [];
 
+    internal static void RemoveMemoryGroundsOnUnload()
+    {
+        foreach (var (area, grounds) in HostileGrounds)
+        {
+            var sand = grounds.Values.Where(g => g.BuffRow == DistantMemory.QuicksandBuff && g.Drawn);
+            ArenaHazards.RetireObjects(area, [.. sand.Select(g => g.Id)]);
+        }
+        foreach (var (player, holders) in GroundHolders)
+            if (holders.ContainsKey(DistantMemory.QuicksandBuff))
+            {
+                player.Area.Buffs.ClearRow(player.Id, DistantMemory.QuicksandBuff);
+                MarkPlayerStats(player, PlayerStatStep.Sources);
+            }
+    }
+
     static Dictionary<string, (ushort Buff, List<(ushort Row, int Variation, int Version, string Art, double ArtRadius)> Art)> GroundTypes = default!;
 
     /// <summary>Fills this type's game data at startup (the world loader, before the Gateway listens).</summary>
@@ -378,7 +393,9 @@ public static partial class Game
             if (grounds is not null)
                 foreach (var (id, ground) in grounds)
                 {
-                    if (now < ground.Until || !grounds.TryRemove(id, out _) || !ground.Drawn) continue;
+                    if (now < ground.Until && (ground.BuffRow != DistantMemory.QuicksandBuff
+                        || area.Monsters.GetValueOrDefault(ground.Owner) is { Dead: false, Life: > 0 })) continue;
+                    if (!grounds.TryRemove(id, out _) || !ground.Drawn) continue;
                     if (area.Owned)
                     {
                         if (!ground.UsesEffectObject) area.Delta.Add(id, InstanceEntities.GroundEffectUpdate(id, 0, 0f));

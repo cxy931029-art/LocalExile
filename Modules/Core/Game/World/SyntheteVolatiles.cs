@@ -96,7 +96,7 @@ internal static class SyntheteVolatiles
                 { Effect = Activate, Range = 120, Ranged = true, Projectile = Shot };
             foreach (var orb in field.Orbs)
             {
-                if (!ReferenceEquals(player.Instance, instance)) break;
+                if (!Current()) break;
                 await SendWorldRecord(player, orb.Id, InstanceEntities.TransitionableUpdate(orb.Id, orb.Transition, 2), null);
                 await SendWorldRecord(player, orb.Id, InstanceEntities.StateMachineUpdate(orb.Id, orb.StateMachine,
                     Idle.Set("disappear", 1)), null);
@@ -106,6 +106,13 @@ internal static class SyntheteVolatiles
             }
         }
         finally { field.Gate.Release(); }
+    }
+
+    internal static void CleanupOnUnload()
+    {
+        foreach (var (instance, field) in Fields)
+            ArenaHazards.RetireObjects(instance.World.Area,
+                [.. field.Orbs.Select(o => o.Id), .. field.Effects.Select(e => e.Id)]);
     }
 
     public static async Task Tick(Player player)

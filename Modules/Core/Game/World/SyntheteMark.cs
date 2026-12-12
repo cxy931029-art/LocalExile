@@ -73,6 +73,39 @@ internal static class SyntheteMark
         finally { state.Gate.Release(); }
     }
 
+    internal static void Leaving(Player player)
+    {
+        if (player.Instance is { } instance && Marks.TryGetValue(instance, out var state)
+            && ReferenceEquals(state.Active?.Target, player)) Reset(instance, state);
+    }
+
+    internal static void CleanupOnUnload()
+    {
+        foreach (var (instance, state) in Marks) Reset(instance, state);
+    }
+
+    static void Reset(InstanceState instance, MarkState state)
+    {
+        if (state.Active is not { } mark) return;
+        state.Active = null;
+        var area = instance.World.Area;
+        area.Buffs.ClearRow(mark.Target.Id, MarkBuff);
+        void Clear(GameArea world)
+        {
+            foreach (var (id, turret) in world.Monsters)
+            {
+                if (turret.Variety?.Row != 7653 || turret.Dead) continue;
+                // Cancel a shot still winding up. Already released projectiles own their flight.
+                ++turret.ActionGeneration;
+                if (MonsterStateMachine.TrySet(mark.Target, id, turret,
+                    [("active", 0), ("charging", 0), ("charge", 0)], out var packet) && packet is not null)
+                    world.Delta.Add(id, packet);
+            }
+        }
+        if (area.Driven && !area.Owned) area.Defer(Clear);
+        else Clear(area);
+    }
+
     public static async Task Tick(Player runner)
     {
         if (runner.Instance is not { } instance || !Marks.TryGetValue(instance, out var state) || !state.Gate.Wait(0)) return;
@@ -81,24 +114,23 @@ internal static class SyntheteMark
             if (state.Active is not { } mark) return;
             var target = mark.Target;
             double now = AreaTime(runner);
-            var turrets = runner.Area.Monsters.Where(pair => !pair.Value.Dead && pair.Value.Variety is { Row: 7653 })
-                .OrderBy(pair => pair.Key).ToArray();
             bool TargetPresent() => ReferenceEquals(target.Instance, instance) && !target.Closed
                 && !target.LeavingArea && target.PlayerLife > 0;
-            if (now >= mark.Until || !TargetPresent() || mark.Boss.Dead
+            if (now >= mark.Until || !TargetPresent() || !HasPlayerDebuff(target, MarkBuff) || mark.Boss.Dead
                 || !MonsterPresent(runner, mark.Caster, mark.Boss))
             {
-                state.Active = null;
+                Reset(instance, state);
                 if (TargetPresent()) await RemoveTimedPlayerDebuff(target, MarkBuff);
-                foreach (var (id, turret) in turrets)
-                    await SetMonsterStateAsync(runner, id, turret, [("active", 0), ("charging", 0), ("charge", 0)]);
                 return;
             }
 
             var position = target.Walk.Position(now);
             mark.Moved |= position != mark.LastPosition;
             mark.LastPosition = position;
-            if (turrets.Length == 0 || now < mark.NextPulse) return;
+            if (now < mark.NextPulse) return;
+            // MonsterTable is ordered by object id. Scan only once per pulse.
+            var turrets = runner.Area.Monsters.Where(pair => !pair.Value.Dead && pair.Value.Variety is { Row: 7653 }).ToArray();
+            if (turrets.Length == 0) { mark.NextPulse = now + 1; return; }
             var response = Respond(mark.Moved, mark.Charge);
             mark.Moved = false;
             mark.Charge = response.Charge;
@@ -113,13 +145,13 @@ internal static class SyntheteMark
                     [("active", active ? 1 : 0), ("charging", active && mark.Charge > 0 ? 1 : 0),
                         ("charge", active ? mark.Charge : 0)]);
             }
-            if (!response.Fire || skill is null) return;
+            if (!response.Fire || skill is null || !ReferenceEquals(state.Active, mark) || !TargetPresent()) return;
             mark.NextTurret++;
             var shot = Shot(response.Large);
             var attack = skill.Attack with { Projectile = shot };
-            if (await Act6To8Driver.CastAction(runner, turretId, selected, TurretEffect, position, cast, now,
-                targetObjectId: target.Id) is int generation && TargetPresent())
-                LaunchMonsterProjectile(target, turretId, selected, attack, shot, generation, releaseAt: now + cast / 2);
+            if (await Act6To8Driver.CastAction(target, turretId, selected, TurretEffect, position, cast, now,
+                targetObjectId: target.Id, useMonsterOrder: target.Connection.LockstepClient) is int generation && TargetPresent())
+                LaunchMonsterProjectile(target, turretId, selected, attack, shot, generation, orderedAim: position, releaseAt: now + cast / 2);
         }
         finally { state.Gate.Release(); }
     }
