@@ -298,6 +298,7 @@ public static partial class MonsterSkills
         && (a.Summon is not { Limit: > 0 } summon
             || Game.ResolveMonsterSummon(player, m, summon) is var resolved
                 && Game.LivingSummonsLocked(player, id, resolved, cachedAreaLists) < resolved.Limit)
+        && TowerPair.Allows(player, m, a.Effect, now)
         // A summon on its cooldown or at the cap of living summons waits too: chosen, the boss stood until it could.
         && Game.SummonReadyLocked(player, id, m, a, now, cachedAreaLists);
 
@@ -604,6 +605,11 @@ public static partial class MonsterSkills
         }
         bool isCyclone = use.Shape == MonsterSkillShape.Travel
             && a.Effect is int cycEffect && SkillCatalog.ActionTypeId(cycEffect) == "Cyclone";
+        if (TowerPair.EmpowerSkill(m.Variety, a.Effect))
+        {
+            await TowerPair.Play(player, id, m, action, a, use.Seconds);
+            return;
+        }
         if (StrandBladeFlurry(m.Variety, a.Effect))
         {
             await PlayStrandBladeFlurry(player, id, m, action, a, use.Stats);

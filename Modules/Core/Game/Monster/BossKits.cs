@@ -192,9 +192,11 @@ public static class BossKits
         if (SolarisLunaris.IsBody(variety) && effect is 6739 or 6740) return false;
         // Blink Arrow supports ground targeting as well as allies. Jeinei aims it at a walkable cell.
         bool groundBlink = JeineiCloneArrows.Handles(variety, effect) && effect == JeineiCloneArrows.Blink;
+        // TowerPair supplies the actual living ally as the beam target before starting the action.
+        bool allyBeam = TowerPair.EmpowerSkill(variety, effect);
         bool hydraTeleport = variety.Row == 5176 && effect == MonsterSkills.HydraTeleportShot;
         if (effect < 0 || effect == GlaceIceNovaEffect || catalog.CastsOnDeath(effect) || IsDamageTakenTrigger(catalog, effect)
-            || (!groundBlink && IsUnsafeGenericTarget(effect)) || IsMissingContactAnimationPool(catalog, variety, effect)
+            || (!groundBlink && !allyBeam && IsUnsafeGenericTarget(effect)) || IsMissingContactAnimationPool(catalog, variety, effect)
             // Suicide explosions self-detonate at melee reach (EssenceDeathEffects / MonsterKits.BuildDeathSkills) and
             // must never be admitted as repeatable ranged spells in a summon or boss kit.
             || SkillCatalog.ActionTypeId(effect) is "SuicideExplosion" or "SuicideExplosionSelf"
@@ -215,7 +217,8 @@ public static class BossKits
         if (MonsterSkills.IsFleshrendRaise(effect)) return true;
         if (JeineiCloneArrows.Handles(variety, effect)
             || CellsGhostBrutus(variety, effect)
-            || StrandBladeFlurry(variety, effect))
+            || StrandBladeFlurry(variety, effect)
+            || TowerPair.EmpowerSkill(variety, effect) || TowerPair.EmpoweredSkill(variety, effect))
             return true;
         if (id is not null && (id.Contains("Teleport", StringComparison.Ordinal)
             || (!forSummon && id.Contains("Daemon", StringComparison.Ordinal))
@@ -541,9 +544,23 @@ public static class BossKits
             bool isBarrage = BossMoves.IsBarrage(catalog, effect);
             if (JeineiCloneArrows.Handles(variety, effect)
                 || CellsGhostBrutus(variety, effect)
-                || StrandBladeFlurry(variety, effect))
+                || StrandBladeFlurry(variety, effect)
+                || TowerPair.EmpowerSkill(variety, effect))
             {
                 var towerAttack = AttackFor(player, variety, level, effect, (ushort)(0x4000 + kit.Count)) with { Effect = effect };
+                if (TowerPair.EmpowerSkill(variety, effect))
+                {
+                    var actionStats = GolemData.Skill(catalog, effect, level).Stats;
+                    double duration = actionStats.GetValueOrDefault(Stat.BaseSkillEffectDuration) / 1000d;
+                    if (duration <= 0) continue;
+                    kit.Add(new(effect, towerAttack with
+                    {
+                        Effect = effect, Damage = DamagePacket.Empty, Projectile = null, Spell = true,
+                        Seconds = 2, Ranged = true, Range = 85,
+                        Use = new(MonsterSkillShape.TargetDebuff, 0, duration, actionStats),
+                    }, duration + 2));
+                    continue;
+                }
                 if (StrandBladeFlurry(variety, effect))
                 {
                     var actionStats = GolemData.Skill(catalog, effect, level).Stats;
