@@ -728,7 +728,7 @@ public static partial class Game
             if (targetHitMore != 1) rolled = rolled.Scale(targetHitMore);
             // Add an eligible Hallowing Flame's damage now, and remove that stack only on an accepted hit.
             double fireBeforeHallow = profile.HandHits is null ? 0 : rolled[DamageType.Fire].Min;
-            var hallowingFlame = state.Spell ? null : AddHallowingFlameDamageLocked(player, m, ref rolled, ProjectileWorldTime(player));
+            var hallowingFlame = state.Spell || coldSplash ? null : AddHallowingFlameDamageLocked(player, m, ref rolled, ProjectileWorldTime(player));
             double hallowFire = hallowingFlame is null ? 0 : rolled[DamageType.Fire].Min - fireBeforeHallow;
             if (state.Attack)
                 rolled = WithExertedAttackDamage(rolled, skillStats, state.CryExerted == true, state.OtherWarcries, state.RallyingDamage,

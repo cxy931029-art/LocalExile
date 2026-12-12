@@ -1618,8 +1618,9 @@ public static partial class Game
                 (long)stats.GetValueOrDefault(Stat.SpellMaximumAddedPhysicalDamage) + (long)communionMaximum * permanentMinions);
         }
         bool secondary = plan.Kind == SkillHitKind.Secondary;
-        if (!attack && !totem && !secondary && placed is (false, false) && !types.Contains(36)
-            && skills.IsSpell(gem.Effect) && Get(Stat.SpellsYouCastGainAddedPhysicalDamagePctLifeCostIfPayable) > 0)
+        if (!attack && !totem && !secondary && placed is (false, false)
+            && Get(Stat.SpellsYouCastGainAddedPhysicalDamagePctLifeCostIfPayable) > 0
+            && skills.IsSpell(gem.Effect) && Get(Stat.IsTotem) == 0 && TriggerOnlyReason(player, gem) is null)
         {
             int physical = PayableLifeCostDamage(player, gem.Effect, ownCostStats, stats,
                 Stat.SpellsYouCastGainAddedPhysicalDamagePctLifeCostIfPayable);

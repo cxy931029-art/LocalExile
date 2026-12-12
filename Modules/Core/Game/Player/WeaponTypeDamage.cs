@@ -72,7 +72,8 @@ public static class WeaponTypeDamage
     public static HitIncreases Of(SkillCatalog.Unarmed weapon, Func<uint, int> get, bool melee)
     {
         var families = AppliesClawDamage(weapon, get, melee) ? Single["claw"] : FamiliesOf(weapon);
-        var weaponIncreases = Extra(families, TwoHanded(weapon.ItemClass), get, ailment: false);
+        var weaponIncreases = Extra(families, TwoHanded(weapon.ItemClass), get, ailment: false,
+            unarmed: weapon.ItemClass is null);
         int rangedPhysical = weapon.Bow || weapon.WieldingWand ? get(Stat.RangedWeaponPhysicalDamagePlusPct) : 0;
         int localElemental = weapon.LocalSources?.GetValueOrDefault(Stat.LocalAttacksWithThisWeaponElementalDamagePlusPct) ?? 0;
         return weaponIncreases with
@@ -192,7 +193,7 @@ public static class WeaponTypeDamage
         return value;
     }
 
-    static HitIncreases Extra(Family[] families, bool twoHanded, Func<uint, int> get, bool ailment)
+    static HitIncreases Extra(Family[] families, bool twoHanded, Func<uint, int> get, bool ailment, bool unarmed = false)
     {
         // Every physical and elemental row here belongs to a melee family or a two-handed melee weapon.
         if (families.Length == 0) return default;
@@ -212,7 +213,7 @@ public static class WeaponTypeDamage
             foreach (var (history, stat) in TwoHandedMeleeTyped)
                 if (get(stat) is var value && value != 0) (typed ??= []).Add((history, value));
         }
-        else if (!Has(families, "wand")) physical += get(Stat.OneHandedMeleePhysicalDamagePlusPct);
+        else if (!unarmed && !Has(families, "wand")) physical += get(Stat.OneHandedMeleePhysicalDamagePlusPct);
         return new(physical, elemental, typed);
     }
 }
