@@ -69,7 +69,11 @@ public static partial class Game
             var leech = LeechOf(player);
             uint before = player.PlayerLife;
             player.PlayerLife = PetrifiedBlood.RecoverLife(player, before, life, ref leech.LifeInstantCarry, minimum: 1);
-            leech.InstantLifeChanged |= player.PlayerLife != before;
+            if (player.PlayerLife != before)
+            {
+                leech.InstantLifeChanged = true;
+                if (player.PlayerLife >= LifeCap(player)) TrimLeechLocked(player);
+            }
         }
         int chance = stats.GetValueOrDefault(Stat.ChanceToGainEnduranceChargeWhenYouTauntEnemyPct);
         if (RandomRolls.Chance(chance, 100, AreaRng(player)))
@@ -141,6 +145,13 @@ public static partial class Game
         {
             bool hadProfaneMalediction = m.HasSourceValues && m.HasSourceValue(player.Id, ProfaneMaledictionSourceKey);
             m.ForgetSource(player.Id);
+            // Leaving drops the owner's zones before their next aura step, including on dormant monsters.
+            if (m.PlayerAuras.Count != 0)
+                foreach (var key in m.PlayerAuras.Keys.Where(key => key.Peer == player.Id).ToArray())
+                {
+                    m.PlayerAuras.Remove(key);
+                    player.Area.Buffs.Clear(m.ObjectId, key.Definition, player.Id);
+                }
             if (hadProfaneMalediction) PresentMaledictionLocked(player, m.ObjectId, m, now);
             RemovePlayerCursesOnMonsterLocked(player, m.ObjectId, m, allOwned: true);
             RemovePhysicalEnemyAuras(m, player);

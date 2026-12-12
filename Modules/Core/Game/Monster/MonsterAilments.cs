@@ -477,11 +477,9 @@ public static partial class Game
             m.PresentationChanged?.Invoke();
         }
         if (!blocked) return;
-        if (enemy && playerStats(Stat.PermanentlyIntimidateEnemyOnBlock) != 0 && !double.IsPositiveInfinity(m.IntimidatedUntil))
-        {
-            m.IntimidatedUntil = double.PositiveInfinity;
-            m.PresentationChanged?.Invoke();
-        }
+        if (enemy && playerStats(Stat.PermanentlyIntimidateEnemyOnBlock) != 0)
+            ApplyIntimidateLocked(m, now, double.PositiveInfinity,
+                playerStats(Stat.EnemiesYouIntimidateHaveStunDurationOnSelfPlusPct), playerStats);
         if (!ItemEffectRules.Enabled && playerStats(Stat.NearbyEnemiesChilledOnBlock) != 0)
             foreach (var target in BlockAilmentTargets(player, now, Slayer.NearbyRadius))
                 InflictedLocked(player, target, target.Ailments.WithoutDamage(Kind.Chill, 4, now, playerStats,

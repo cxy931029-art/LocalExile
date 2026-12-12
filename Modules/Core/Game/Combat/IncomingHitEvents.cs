@@ -68,7 +68,7 @@ public static partial class Game
             state.Started = now;
             state.StartingStacks = 0;
         }
-        else if (state.PerSecond != perSecond)
+        else if (state.PerSecond != perSecond || state.Maximum != maximum)
         {
             state.StartingStacks = Math.Min(maximum, state.Count);
             state.Started = now;
@@ -100,7 +100,8 @@ public static partial class Game
 
     static void PresentFragileRegrowth(Player player)
     {
-        if (FragileRegrowths.TryGetValue(player, out var state) && state.Count > 0 && player.PlayerLife > 0)
+        if (FragileRegrowths.TryGetValue(player, out var state) && state.Epoch == player.IncomingHitEpoch
+            && state.Count > 0 && player.PlayerLife > 0)
             player.Area.Buffs.Keep(player.Id, new(FragileRegrowthBuffRow, player.Id));
         else player.Area.Buffs.Clear(player.Id, FragileRegrowthBuffRow, player.Id);
     }

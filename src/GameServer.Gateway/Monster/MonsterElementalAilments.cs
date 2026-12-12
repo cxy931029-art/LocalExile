@@ -684,7 +684,9 @@ public sealed class MonsterElementalAilments
         {
             var effect = effects[i];
             if (effect.Kind != kind || effect.AuraSource != source) continue;
-            if (magnitude > 0 && effect.Magnitude == magnitude && double.IsPositiveInfinity(effect.Until)) return true;
+            if (magnitude > 0 && effect.Magnitude == magnitude
+                && (kind != Kind.Shock || effect.PhysicalToLightning == attacker(Stat.EnemiesShockedByYouHavePhysicalDamagePctConvertedToLightning))
+                && double.IsPositiveInfinity(effect.Until)) return true;
             RemoveAura(kind, source);
             break;
         }
@@ -706,7 +708,9 @@ public sealed class MonsterElementalAilments
         {
             var effect = effects[i];
             if (effect.Kind != kind || effect.AuraSource != source) continue;
-            if (magnitude > 0 && effect.Magnitude == magnitude && effect.Until == until) return true;
+            if (magnitude > 0 && effect.Magnitude == magnitude
+                && (kind != Kind.Shock || effect.PhysicalToLightning == attacker(Stat.EnemiesShockedByYouHavePhysicalDamagePctConvertedToLightning))
+                && effect.Until == until) return true;
             RemoveAura(kind, source);
             break;
         }

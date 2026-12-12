@@ -28,7 +28,8 @@ public static partial class Game
         // Every native Ruthless Support level has a positive more multiplier on its Ruthless Blow.
         if (ruthlessMore <= 1 || playerStats.GetValueOrDefault(Stat.RuthlessHitsIntimidateEnemiesFor4Seconds) == 0
             || !monster.Hostile || monster.Dead || monster.Life == 0) return;
-        ApplyIntimidateLocked(monster, now, now + HitDebuffSeconds, 0, playerStats.GetValueOrDefault);
+        ApplyIntimidateLocked(monster, now, now + HitDebuffSeconds,
+            playerStats.GetValueOrDefault(Stat.EnemiesYouIntimidateHaveStunDurationOnSelfPlusPct), playerStats.GetValueOrDefault);
     }
 
     public const double HitDebuffSeconds = 4;
@@ -440,7 +441,7 @@ public static partial class Game
     }
 
     static void ApplyPlayerIntimidateLocked(Player player, SpawnedMonster monster, double now, double until, int stunDurationPct) =>
-        ApplyIntimidateLocked(monster, now, until, stunDurationPct, CharacterPlayerStats(player).GetValueOrDefault);
+        ApplyIntimidateLocked(monster, now, until, stunDurationPct, PlayerStatValues(player).GetValueOrDefault);
 
     static void ApplyIntimidateLocked(SpawnedMonster monster, double now, double until, int stunDurationPct, Func<uint, int> get)
     {
@@ -467,7 +468,8 @@ public static partial class Game
     }
 
     static double IntimidateOutgoingFactor(SpawnedMonster monster, double now) =>
-        IntimidateDamageReduction.TryGetValue(monster, out var effect) ? 1 - effect.Strongest(now) / 100d : 1;
+        monster.IntimidatedUntil > now && IntimidateDamageReduction.TryGetValue(monster, out var effect)
+            ? 1 - effect.Strongest(now) / 100d : 1;
 
     internal static void ApplyHinderLocked(SpawnedMonster monster, double now, bool fromTotem = false, int regeneration = 0,
         double seconds = HinderSeconds, int chaosTaken = 0)
