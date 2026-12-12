@@ -218,7 +218,8 @@ public static class BossKits
         if (JeineiCloneArrows.Handles(variety, effect)
             || CellsGhostBrutus(variety, effect)
             || StrandBladeFlurry(variety, effect)
-            || TowerPair.EmpowerSkill(variety, effect) || TowerPair.EmpoweredSkill(variety, effect))
+            || TowerPair.EmpowerSkill(variety, effect) || TowerPair.EmpoweredSkill(variety, effect)
+            || TowerWallHook(variety, effect))
             return true;
         if (id is not null && (id.Contains("Teleport", StringComparison.Ordinal)
             || (!forSummon && id.Contains("Daemon", StringComparison.Ordinal))
@@ -545,7 +546,8 @@ public static class BossKits
             if (JeineiCloneArrows.Handles(variety, effect)
                 || CellsGhostBrutus(variety, effect)
                 || StrandBladeFlurry(variety, effect)
-                || TowerPair.EmpowerSkill(variety, effect))
+                || TowerPair.EmpowerSkill(variety, effect)
+                || TowerWallHook(variety, effect))
             {
                 var towerAttack = AttackFor(player, variety, level, effect, (ushort)(0x4000 + kit.Count)) with { Effect = effect };
                 if (TowerPair.EmpowerSkill(variety, effect))
@@ -559,6 +561,15 @@ public static class BossKits
                         Seconds = 2, Ranged = true, Range = 85,
                         Use = new(MonsterSkillShape.TargetDebuff, 0, duration, actionStats),
                     }, duration + 2));
+                    continue;
+                }
+                if (TowerWallHook(variety, effect))
+                {
+                    kit.Add(new(effect, ScaleNewNativeAction(towerAttack with
+                    {
+                        Effect = effect, Projectile = null, Range = 60, Ranged = true, StationaryAttack = true,
+                        Use = new(MonsterSkillShape.TargetDebuff, 0, 0, new Dictionary<uint, int>()),
+                    }), Math.Max(cooldown, 7)) { MinRange = 14, CooldownGroup = 6367 });
                     continue;
                 }
                 if (StrandBladeFlurry(variety, effect))
