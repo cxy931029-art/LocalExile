@@ -49,6 +49,19 @@ public static class ArenaHazards
         return result.Scale(minion ? Math.Max(0, 1 + Stat(c, effect, level,
             global::Stat.MonsterPenaltyAgainstMinionsDamagePlusPctFinalVsPlayerMinions) / 100d) : 1);
     }
+
+    internal static void RetireObjects(GameArea area, uint[] ids)
+    {
+        if (ids.Length == 0) return;
+        void Remove(GameArea world)
+        {
+            foreach (uint objectId in ids)
+                world.Delta.RemoveSharedObject(objectId, InstanceProtocol.RemoveObject(objectId));
+        }
+        if (area.Driven && !area.Owned) area.Defer(Remove);
+        else Remove(area);
+    }
+
     internal static (int X, int Y) DodgeCell((int X, int Y) from, (int X, int Y) facing, int direction, double distance)
     {
         var delta = direction switch

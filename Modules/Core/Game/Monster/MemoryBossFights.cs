@@ -32,9 +32,10 @@ sealed class NeglectFight(uint id, SpawnedMonster boss, Player player) : AtlasBo
 
     double nextMelee, nextProj, nextNova, nextBigBlast, nextBeam, nextChase, nextSkyFall;
     readonly List<SkyFall> skyFalls = [];
+    int? skyFallWindup;
     double nextDodge;
     int dodgeChoice;
-    (double Ends, (int X, int Y) Facing, (int X, int Y) End)? dodge;
+    (int Action, double Ends, (int X, int Y) Facing, (int X, int Y) End)? dodge;
     static readonly int[] DodgeCycle = [AtlasBosses.NeglectDodgeBackward, AtlasBosses.NeglectDodgeLeft,
         AtlasBosses.NeglectDodgeForward, AtlasBosses.NeglectDodgeRight];
     readonly List<(double At, (int X, int Y) Where, double Radius, MonsterAttack Attack, string ImpactArt)> pending = [];
@@ -71,6 +72,7 @@ sealed class NeglectFight(uint id, SpawnedMonster boss, Player player) : AtlasBo
 
     protected override async Task Ticks(Player player, double now)
     {
+        if (dodge is { } cancelled && cancelled.Action != boss.ActionGeneration) dodge = null;
         if (dodge is { } slide && now >= slide.Ends)
         {
             dodge = null;
@@ -79,27 +81,26 @@ sealed class NeglectFight(uint id, SpawnedMonster boss, Player player) : AtlasBo
             boss.Walk.Face((0, 0), slide.Facing);
         }
 
+        // Once the first warning drops the pattern runs independently of the next boss action.
+        if (skyFallWindup is int cast && cast != boss.ActionGeneration)
+        {
+            skyFalls.Clear();
+            skyFallWindup = null;
+        }
         for (int i = skyFalls.Count - 1; i >= 0; i--)
         {
             var fall = skyFalls[i];
             if (now < fall.ShowAt) continue;
             if (!fall.Shown)
             {
+                skyFallWindup = null;
                 await Effect(player, fall.At, SkyFallArt, SkyFallFlight + .65);
                 skyFalls[i] = fall with { ShowAt = now + SkyFallFlight, Shown = true };
                 continue;
             }
             skyFalls.RemoveAt(i);
             int skill = AtlasBosses.IsNeglectUber(Variety) ? AtlasBosses.NeglectSkyFallUberHitEffect : AtlasBosses.NeglectSkyFallHitEffect;
-            var native = GolemData.Skill(SkillsFor(player), skill, boss.Level);
-            var (min, max) = Monsters.BaseDamage(Variety, boss.Level) ?? (1, 1);
-            var impact = Attack(player, skill) with
-            {
-                Effect = skill,
-                Spell = true,
-                Damage = DamagePacket.Of(DamageType.Cold, min, max).Scale(native.Multiplier),
-                Ailments = IncomingAilmentSettings(stat => native.Stats.GetValueOrDefault(stat)),
-            };
+            var impact = AtlasBosses.MemorySpell(player, boss, skill);
             double radius = (ClientTables.TableOrNull("GeometryAttack")?.Row(1178)?.Int("__col6") ?? 15)
                 * boss.Effects.AreaScaleFactor;
             foreach (var peer in Watchers())
@@ -151,7 +152,7 @@ sealed class NeglectFight(uint id, SpawnedMonster boss, Player player) : AtlasBo
         var playerAt = target.Walk.Position(now);
         double distance = Distance(pos, playerAt);
 
-        if (Variety.Row == 10401 && now >= nextDodge && distance <= 42)
+        if (now >= nextDodge && distance <= 42)
         {
             nextDodge = now + 9;
             if (await TryDodge(player, now, pos)) return;
@@ -185,7 +186,8 @@ sealed class NeglectFight(uint id, SpawnedMonster boss, Player player) : AtlasBo
         {
             nextSkyFall = now + 17;
             int cast = AtlasBosses.IsNeglectUber(Variety) ? AtlasBosses.NeglectSkyFallUberEffect : AtlasBosses.NeglectSkyFallEffect;
-            SwingWith(player, Attack(player, cast) with { Damage = DamagePacket.Empty, NoContact = true }, cast);
+            SwingWith(target, Attack(player, cast) with { Damage = DamagePacket.Empty, NoContact = true }, cast);
+            skyFallWindup = boss.ActionGeneration;
             var pattern = ClientTables.TableOrNull("GeometryTrigger")?.Row(449);
             double span = (pattern?.Int("__col4") ?? 7000) / 1000d;
             int count = Math.Clamp(pattern?.Int("__col3") ?? 14, 2, 32);
@@ -275,7 +277,7 @@ sealed class NeglectFight(uint id, SpawnedMonster boss, Player player) : AtlasBo
 
         ++boss.ActionGeneration;
         boss.Walk.Slide(end.X, end.Y, seconds, now);
-        dodge = (now + seconds, facing, end);
+        dodge = (boss.ActionGeneration, now + seconds, facing, end);
         busyUntil = now + seconds;
         await All(InstanceProtocol.Orientation(id, MathF.Atan2(facing.X, -facing.Y), locked: false));
         await All(InstanceProtocol.ActionStarted(id, from.X, from.Y, end.X, end.Y,
@@ -327,7 +329,12 @@ sealed class NeglectFight(uint id, SpawnedMonster boss, Player player) : AtlasBo
         beams.Clear();
     }
 
-    protected override void OnStop() => beams.Clear();
+    protected override void OnStop()
+    {
+        beams.Clear();
+        skyFalls.Clear();
+        dodge = null;
+    }
 }
 
 /// <summary>
@@ -436,15 +443,16 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
     readonly List<(uint Id, (int X, int Y) At)> orbs = [];
     readonly List<((int X, int Y) At, double Until)> burning = [];
     /// <summary>The combo's strikes: each homes on the nearest player when it lands.</summary>
-    readonly List<double> homing = [];
+    readonly List<(int Action, double At)> homing = [];
     /// <summary>A thrown spear: released at <c>At</c> from <c>From</c> toward where its target stands then.</summary>
-    readonly List<(double At, (int X, int Y) From)> spears = [];
+    readonly List<(int Action, double At, (int X, int Y) From)> spears = [];
     double beamFrom, beamUntil, beamAngle, beamTickAt;
     Player? beamTarget;
     DamagePacket beamDamage = DamagePacket.Empty;
     readonly Dictionary<Player, ArenaHazards.Exposure> beamExposures = [];
     readonly Dictionary<Player, ArenaHazards.Exposure> exposures = [];
 
+    int beamAction;
     bool barrageLeft = true;
     readonly List<SolarOrb> solarOrbs = [];
 
@@ -471,7 +479,7 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
         await TickFissure(player, now);
         foreach (var orb in solarOrbs.ToArray())
         {
-            if (now >= orb.RemoveAt || !ReferenceEquals(player.Area.Monsters.GetValueOrDefault(orb.Id), orb.Body))
+            if (now >= orb.RemoveAt || orb.Body.Dead || !ReferenceEquals(player.Area.Monsters.GetValueOrDefault(orb.Id), orb.Body))
             {
                 await RemoveSolarOrb(player, orb);
                 continue;
@@ -484,7 +492,7 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
                     ("primed", phase == SolarOrbPhase.Primed ? 1 : 0), ("detonate", phase == SolarOrbPhase.Detonated ? 1 : 0)]);
             if (phase != SolarOrbPhase.Detonated) continue;
             orb.RemoveAt = now + .35;
-            var shatter = Attack(player, AtlasBosses.FearOrbShatterEffect);
+            var shatter = AtlasBosses.MemorySpell(player, boss, AtlasBosses.FearOrbShatterEffect);
             await Effect(player, orb.At, SolarPulseArt, 1.2);
             foreach (var peer in Watchers())
                 if (Distance(peer.Walk.Position(now), orb.At) <= OrbRadius)
@@ -574,10 +582,10 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
             lastSpearAt = now;
             int throwEffect = AtlasBosses.FearSpearThrow(Variety, low);
             var spear = Attack(player, throwEffect);
-            Swing(player, throwEffect);
+            Swing(target, throwEffect);
             await Say(SpearLines, now);
             // Released at charged_spear_throw_01's contact (4692 of 6400 ms), as the swing releases it.
-            spears.Add((now + spear.Seconds * (AtlasBosses.ContactFraction(player, Variety, throwEffect) ?? 0.5), pos));
+            spears.Add((boss.ActionGeneration, now + spear.Seconds * (AtlasBosses.ContactFraction(player, Variety, throwEffect) ?? 0.5), pos));
             return;
         }
         if (now >= nextLeap && distance is > LeapMinRange and <= LeapMaxRange)
@@ -604,10 +612,10 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
             // The boss stays in the clip (3.93 s) past its last strike: a move sent sooner broke off the combo after
             // "Wrath!" (live 2026-12-02, 16:44:55).
             var combo = Attack(player, AtlasBosses.FearFissureCastEffect);
-            SwingWith(player, combo with { NoContact = true, Seconds = Math.Max(combo.Seconds, ComboStrikes[^1] + 0.3) },
+            SwingWith(target, combo with { NoContact = true, Seconds = Math.Max(combo.Seconds, ComboStrikes[^1] + 0.3) },
                 AtlasBosses.FearFissureCastEffect);
             await Say(ComboLines, now);
-            foreach (double t in ComboStrikes) homing.Add(now + t);
+            foreach (double t in ComboStrikes) homing.Add((boss.ActionGeneration, now + t));
             return;
         }
         // Staff Slam ("Lingering pain!"/"Blinding agony!"): the spear into the ground, leaving Burning Ground.
@@ -757,6 +765,7 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
         beamFrom = now + BeamCharge;
         var aim = Attack(player, AtlasBosses.FearAimBeamEffect);
         SwingWith(target, aim with { NoContact = true }, AtlasBosses.FearAimBeamEffect);
+        beamAction = boss.ActionGeneration;
         busyUntil = Math.Max(busyUntil, beamFrom);
         await Effect(player, pos, AimBeamArt, BeamCharge, 1.3f);
     }
@@ -768,6 +777,7 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
         double clip = AtlasBosses.ClipSeconds(player, Variety, AtlasBosses.FearGigaBeamEffect) ?? 0;
         SwingWith(target, beam with { NoContact = true, Seconds = Math.Max(BeamSeconds, clip) },
             AtlasBosses.FearGigaBeamEffect);
+        beamAction = boss.ActionGeneration;
         beamDamage = AtlasBosses.DamageOverTime(player, AtlasBosses.FearGigaBeamEffect, boss.Level);
         beamExposures.Clear();
         beamUntil = now + BeamSeconds;
@@ -775,7 +785,7 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
         beamAngle = Math.Atan2(playerAt.Y - pos.Y, playerAt.X - pos.X);
         const int barrages = 3;
         for (int i = 0; i < barrages; i++)
-            StartBarrage(player, pos, playerAt, 0.4 + 0.5 * i);
+            StartBarrage(target, pos, playerAt, 0.4 + 0.5 * i);
     }
 
     const double BeamCharge = 1.0, BeamSeconds = 3.0, BeamLength = 70, BeamWidth = 5;
@@ -784,6 +794,12 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
 
     async Task BeamSweep(Player player, double now)
     {
+        if (beamAction != boss.ActionGeneration)
+        {
+            beamTarget = null;
+            beamUntil = 0;
+            return;
+        }
         var from = boss.Walk.Position(now);
         var watchers = Watchers();
         if (beamTarget is { } target && now >= beamFrom)
@@ -809,9 +825,10 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
 
     async Task HomingStrikes(Player player, double now)
     {
-        foreach (var strike in homing.Where(h => h <= now).ToArray())
+        foreach (var strike in homing.Where(h => h.At <= now).ToArray())
         {
             homing.Remove(strike);
+            if (strike.Action != boss.ActionGeneration) continue;
             var from = boss.Walk.Position(now);
             if (Watchers().MinBy(p => Distance(from, p.Walk.Position(now))) is not { } prey) continue;
             await StartFissure(player, from, prey.Walk.Position(now), now);
@@ -825,6 +842,7 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
         foreach (var spear in spears.Where(s => s.At <= now).ToArray())
         {
             spears.Remove(spear);
+            if (spear.Action != boss.ActionGeneration) continue;
             if (Watchers().MinBy(p => Distance(spear.From, p.Walk.Position(now))) is not { } prey) continue;
             var aim = prey.Walk.Position(now);
             var end = Beyond(spear.From, aim, 90);
@@ -840,7 +858,8 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
     /// boss's spear breaks them.</summary>
     async Task SpawnOrbs(Player player, int count)
     {
-        if (Monsters.Find(OrbDaemon) is not { Supported: true } orbVariety || orbVariety.Id != OrbDaemon) return;
+        string daemon = AtlasBosses.IsFearUber(Variety) ? OrbDaemon + "UBER" : OrbDaemon;
+        if (Monsters.Find(daemon) is not { Supported: true } orbVariety || orbVariety.Id != daemon) return;
         var rng = AreaRng(player);
         double now = AreaTime(player);
         var watchers = Watchers().Select(p => p.Walk.Position(now)).ToArray();
@@ -893,7 +912,7 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
         var missile = new SkillCatalog.MonsterProjectileInfo(BarrageProjectile, speed, Lobbed: true, 2)
             { Count = 1, AreaRadius = radius };
         const int effect = AtlasBosses.FearBeamBarrageEffect;
-        var hit = NativeFireAttack(player, effect) with { Spell = true };
+        var hit = AtlasBosses.MemorySpell(player, boss, effect);
         int action = boss.ActionGeneration;
         var session = ProjectilesFor(player);
         session.Advance();
@@ -931,7 +950,7 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
         var move = ClientTables.TableOrNull("MoveDaemon")?.Row(100);
         double duration = Math.Max(.1, (move?.Int("__col33") ?? 150) / 100d);
         var end = player.Layout.Near(FissureEnd(origin, target, move?.Int("__col2") ?? 60));
-        var initial = NativeFireAttack(player, AtlasBosses.FearFissureSlamEffect);
+        var initial = FissureAttack(player, AtlasBosses.FearFissureSlamEffect);
         int radius = ClientTables.TableOrNull("GeometryAttack")?.Row(1172)?.Int("__col6") ?? 18;
         await Effect(player, origin, FissureArt, 1.1);
         foreach (var peer in Watchers())
@@ -948,9 +967,10 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
                 var from = body.Walk.Position(now);
                 body.Walk.Slide(end.X, end.Y, duration, now);
                 await SendWorldRecord(player, daemon, InstanceProtocol.ActionStarted(daemon,
-                    from.X, from.Y, end.X, end.Y, AtlasBosses.MoveSkill, player.NextActionSequence(),
+                    from.X, from.Y, end.X, end.Y, AtlasBosses.MoveSkill,
+                    player.Connection.LockstepClient ? body.NextSequence() : player.NextActionSequence(),
                     player.MonsterOrderFlags), null);
-                var trail = NativeFireAttack(player, AtlasBosses.FearFissureTrailEffect);
+                var trail = FissureAttack(player, AtlasBosses.FearFissureTrailEffect);
                 double interval = Math.Max(.05, (ClientTables.TableOrNull("GeometryAttack")?.Row(1173)?.Int("__col3") ?? 150) / 1000d);
                 fissures.Add(new(daemon, body, end, now + duration, trail, interval) { Next = now + interval });
             }
@@ -962,7 +982,9 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
         for (int index = fissures.Count - 1; index >= 0; index--)
         {
             var active = fissures[index];
-            if (now >= active.Next) await AdvanceFissure(player, active, now);
+            if (active.Body.Dead || !ReferenceEquals(player.Area.Monsters.GetValueOrDefault(active.Id), active.Body))
+                await RemoveFissure(player, active);
+            else if (now >= active.Next) await AdvanceFissure(player, active, now);
         }
     }
 
@@ -978,16 +1000,12 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
         if (now >= active.Arrives) await RemoveFissure(player, active);
     }
 
-    MonsterAttack NativeFireAttack(Player player, int effect)
+    MonsterAttack FissureAttack(Player player, int effect)
     {
-        var data = GolemData.Skill(SkillsFor(player), effect, boss.Level);
-        var (min, max) = Monsters.BaseDamage(Variety, boss.Level) ?? (1, 1);
-        return Attack(player, effect) with
-        {
-            Effect = effect,
-            Damage = DamagePacket.Of(DamageType.Fire, min, max).Scale(data.Multiplier),
-            Ailments = IncomingAilmentSettings(stat => data.Stats.GetValueOrDefault(stat)),
-        };
+        // Attack applies the skill's physical-to-fire conversion before the trail multiplier.
+        var attack = Attack(player, effect);
+        var native = GolemData.Skill(SkillsFor(player), effect, boss.Level);
+        return attack with { Effect = effect, Damage = attack.Damage.Scale(native.Multiplier) };
     }
 
     async Task RemoveFissure(Player player, FissureTravel active)
@@ -1042,6 +1060,29 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
     protected override Task Intermission(Player player, double now) => Task.CompletedTask;
 
 
+    protected override void OnStop()
+    {
+        // Reload stops encounters synchronously, without the death path's awaited cleanup.
+        if (solarOrbs.Count == 0 && fissures.Count == 0) return;
+        var world = fightWorld;
+        var bodies = solarOrbs.Select(o => (o.Id, o.Body)).Concat(fissures.Select(f => (f.Id, f.Body))).ToArray();
+        solarOrbs.Clear();
+        orbs.Clear();
+        fissures.Clear();
+        void Remove(GameArea area)
+        {
+            foreach (var (objectId, body) in bodies)
+            {
+                if (!ReferenceEquals(area.Monsters.GetValueOrDefault(objectId), body)) continue;
+                area.Monsters.Remove(objectId);
+                world.MonsterOrigins.TryRemove(objectId, out _);
+                area.Delta.RemoveSharedObject(objectId, InstanceProtocol.RemoveObject(objectId));
+            }
+        }
+        if (world.Area.Driven && !world.Area.Owned) world.Area.Defer(Remove);
+        else Remove(world.Area);
+    }
+
     protected override async Task OnCleanup(Player player)
     {
         if (boss.Dead || boss.Life == 0) await Speak(id, FearDeath, FearSpeaker);
@@ -1063,7 +1104,7 @@ sealed class FearFight(uint id, SpawnedMonster boss, Player player) : MemoryBoss
             if (state.FearOrbFire == inside) continue;
             state.FearOrbFire = inside;
             if (inside) peer.Area.Buffs.Set(peer.Id, new(AtlasBosses.FearOrbFireRow, id));
-            else peer.Area.Buffs.Clear(peer.Id, AtlasBosses.FearOrbFireRow);
+            else peer.Area.Buffs.Clear(peer.Id, AtlasBosses.FearOrbFireRow, id);
             await RefreshPlayerStats(peer);
         }
     }
@@ -1166,7 +1207,7 @@ sealed class DreadFight(uint id, SpawnedMonster boss, Player player) : MemoryBos
         public uint Visual { get; set; }
         public double RemoveAt { get; set; }
     }
-    ((int X, int Y) From, (int X, int Y) Aim, double At)? tendrilStart;
+    (int Action, (int X, int Y) From, (int X, int Y) Aim, double At)? tendrilStart;
     sealed record EmberTendril(uint Id, double RetractAt, byte StateComponent)
     {
         public double RemoveAt { get; set; } = double.PositiveInfinity;
@@ -1189,9 +1230,7 @@ sealed class DreadFight(uint id, SpawnedMonster boss, Player player) : MemoryBos
     const double HarnessSafeRadius = 16;
     /// <summary>tentacle_wing_beat_02's erupt event, and shrink.ao's own blast (aoe_blast.pet) from its start.</summary>
     const double HarnessErupt = 5.55, ShrinkBlastAt = 4.30;
-    // Beam and cone sizes: the geometry rows' own widths are not read, so these are chosen.
-    const double ColdBeamLength = 60, ColdBeamWidth = 6, EyebeamLength = 70, EyebeamWidth = 7,
-        TendrilRange = 35, TendrilHalfAngle = Math.PI / 6;
+    const double ColdBeamLength = 60, ColdBeamWidth = 6, EyebeamLength = 70, EyebeamWidth = 7;
 
     // Volatile Orbs: the BenevolenceBossChaosBall (MonsterVarieties: speed 10, size 4, chaos_orb.ao) flies at the nearest
     // player and bursts on reaching them (BenevolenceBossChaosBallSpawnSuicideExplosion), leaving Benevolent Ground
@@ -1600,13 +1639,6 @@ sealed class DreadFight(uint id, SpawnedMonster boss, Player player) : MemoryBos
             if (LineDistance(peer.Walk.Position(now), from, end) <= width) await Hit(peer, attack, from);
     }
 
-    /// <summary>The angle at <paramref name="from"/> between the directions to <paramref name="a"/> and <paramref name="b"/>.</summary>
-    static double Angle((int X, int Y) from, (int X, int Y) a, (int X, int Y) b)
-    {
-        double d = Math.Abs(Math.Atan2(a.Y - from.Y, a.X - from.X) - Math.Atan2(b.Y - from.Y, b.X - from.X));
-        return d > Math.PI ? Math.Tau - d : d;
-    }
-
     protected override async Task Act(Player player, double now)
     {
         var watchers = Watchers();
@@ -1717,35 +1749,19 @@ sealed class DreadFight(uint id, SpawnedMonster boss, Player player) : MemoryBos
         }
         // Centipede Barrage ("Hubris unyielding."/"Influence and power."; centipede_barage_01, 5.87 s): released at the
         // clip's contact.
-        // First the tendrils (TBBenevolenceBossCentipedeBarage: shock and sap) lash a cone ahead of it through the clip's
-        // small events (1.26-1.84 s), then the projectiles fly.
+        // The single and array triggers both use the same 9543 hit, once per target per cast.
         if (now >= nextBarrage && distance <= 60)
         {
             if (await ResyncFirst(player, now)) return;
             nextBarrage = now + BarrageCooldown;
-            Swing(player, AtlasBosses.DreadCentipedeEffect);
+            Swing(target, AtlasBosses.DreadCentipedeEffect);
             var clip = Clip(player, AtlasBosses.DreadCentipedeEffect, now);
             clip.At(1.7, (runner, at) =>
             {
-                StartCentipede(boss.Walk.Position(at), playerAt, at);
+                if (clip.Action == boss.ActionGeneration) StartCentipede(boss.Walk.Position(at), playerAt, at);
                 return Task.CompletedTask;
             });
             await Say(BarrageLines, now);
-            var tendrils = Attack(player, AtlasBosses.DreadCentipedeTendrilEffect);
-            var lashed = new HashSet<Player>();
-            foreach (double small in new[] { 1.26, 1.47, 1.74, 1.84 })
-                clip.At(small, async (player, t) =>
-                {
-                    var from = boss.Walk.Position(t);
-                    foreach (var peer in Watchers())
-                    {
-                        var at = peer.Walk.Position(t);
-                        if (lashed.Contains(peer) || Distance(from, at) > TendrilRange
-                            || Angle(from, playerAt, at) > TendrilHalfAngle) continue;
-                        lashed.Add(peer);
-                        await Hit(peer, tendrils, from);
-                    }
-                });
             return;
         }
         // Volatile Orbs ("In the depths of her mind…"/"In the darkest part of your mind…"; portal_open_01, 5.53 s):
@@ -1792,12 +1808,12 @@ sealed class DreadFight(uint id, SpawnedMonster boss, Player player) : MemoryBos
             Swing(player, AtlasBosses.UniqueMeleeEffect);
             return;
         }
-        if (Variety.Row == 10383 && now >= nextTendrils && distance <= 65)
+        if (now >= nextTendrils && distance <= 65)
         {
             nextTendrils = now + 14;
             const int cast = AtlasBosses.DreadEmberTendrilsEffect;
-            SwingWith(player, Attack(player, cast) with { NoContact = true, Damage = DamagePacket.Empty }, cast);
-            tendrilStart = (pos, playerAt, now + .6);
+            SwingWith(target, Attack(player, cast) with { NoContact = true, Damage = DamagePacket.Empty }, cast);
+            tendrilStart = (boss.ActionGeneration, pos, playerAt, now + .6);
             return;
         }
         if (distance > MeleeRange && now >= nextChase)
@@ -2382,7 +2398,7 @@ sealed class DreadFight(uint id, SpawnedMonster boss, Player player) : MemoryBos
             ((int)Math.Round(x + Math.Cos(direction) * length), (int)Math.Round(y + Math.Sin(direction) * length)));
     }
 
-    void StartCentipede( (int X, int Y) from, (int X, int Y) aim, double now)
+    void StartCentipede((int X, int Y) from, (int X, int Y) aim, double now)
     {
         bool single = singleCentipede;
         singleCentipede = !singleCentipede;
@@ -2420,19 +2436,14 @@ sealed class DreadFight(uint id, SpawnedMonster boss, Player player) : MemoryBos
             lane.RemoveAt = now + .65;
             var beam = new BeamEffectObject(lane.From.X, lane.From.Y, 0, lane.End.X * BeamEffectObject.WorldPerCell,
                 lane.End.Y * BeamEffectObject.WorldPerCell, 0, lane.Row);
-            await SendWorldCreate(player, lane.Visual,
+            if (!await SendWorldCreate(player, lane.Visual,
                 () => InstanceEntities.CreateObject(lane.Visual, InstanceEntities.ObjectTypeHash(BeamEffectObject.TypePath), beam.Blob()),
-                null, wake: true, awaitBirth: false);
-            const int effect = AtlasBosses.DreadBeamPayload;
-            var data = GolemData.Skill(SkillsFor(player), effect, boss.Level);
-            var (min, max) = Monsters.BaseDamage(Variety, boss.Level) ?? (1, 1);
-            var hit = Attack(player, effect) with
+                null, wake: true, awaitBirth: false))
             {
-                Effect = effect,
-                Spell = true,
-                Damage = DamagePacket.Of(DamageType.Lightning, min, max).Scale(data.Multiplier),
-                Ailments = IncomingAilmentSettings(stat => data.Stats.GetValueOrDefault(stat)),
-            };
+                centipede.Remove(lane);
+                continue;
+            }
+            var hit = AtlasBosses.MemorySpell(player, boss, AtlasBosses.DreadCentipedeTendrilEffect);
             foreach (var peer in Watchers())
                 if (LineDistance(peer.Walk.Position(now), lane.From, lane.End) <= lane.Width && centipedeHit.Add(peer.Id))
                     await Hit(peer, hit, lane.From);
@@ -2450,7 +2461,7 @@ sealed class DreadFight(uint id, SpawnedMonster boss, Player player) : MemoryBos
         if (tendrilStart is { } start && now >= start.At)
         {
             tendrilStart = null;
-            if (QuestObjectTypes.Find(TendrilObject) is { } type
+            if (start.Action == boss.ActionGeneration && QuestObjectTypes.Find(TendrilObject) is { } type
                 && QuestObject.CanSerialize(type.Components, haveStateMachine: true))
             {
                 int state = type.Components.ToList().IndexOf("StateMachine");
@@ -2506,6 +2517,15 @@ sealed class DreadFight(uint id, SpawnedMonster boss, Player player) : MemoryBos
         MemoryScene.Reverence.Area == player.Layout.Id || MemoryScene.Reverence.UberArea == player.Layout.Id
             ? transition.SourceType != MemoryTearTelepad || player.Instance.HasState(Defeated)
             : null;
+
+    protected override void OnStop()
+    {
+        ArenaHazards.RetireObjects(fightWorld.Area, [.. tendrils.Select(t => t.Id), .. centipede.Where(l => l.Visual != 0).Select(l => l.Visual)]);
+        tendrils.Clear();
+        centipede.Clear();
+        centipedeHit.Clear();
+        tendrilStart = null;
+    }
 
     protected override async Task OnCleanup(Player player)
     {

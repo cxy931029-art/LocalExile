@@ -228,7 +228,6 @@ static class AtlasBosses
     internal const int DreadEyebeamIceEffect = 7650;
     internal const int DreadTeleSlamEffect = 7661;
     internal const int DreadEmberTendrilsEffect = 9905;
-    internal const int DreadBeamPayload = 9543;
 
     // The casts that own the clips (GrantedEffects.Animation through SpectacularDemonBoss.act); the effects above with no
     // Animation are the sub-skills they land.
@@ -647,6 +646,29 @@ static class AtlasBosses
         var (low, high) = SirusFractions.GetValueOrDefault(effect, (1.0, 1.0));
         return DamagePacket.Of(DamageType.Physical,
             new DamageRange((int)Math.Floor(min * low), (int)Math.Ceiling(max * high)));
+    }
+
+    // The triggered spells have interpolated base damage at the monster's level, even when their
+    // GrantedEffects only has one level. Sky Fall converts part of that physical damage to cold.
+    internal static MonsterAttack MemorySpell(Player player, SpawnedMonster boss, int effect)
+    {
+        var stats = GolemData.Skill(Game.SkillsFor(player), effect, boss.Level).Stats;
+        int Get(uint stat) => stats.GetValueOrDefault(stat);
+        var damage = effect switch
+        {
+            NeglectSkyFallHitEffect or NeglectSkyFallUberHitEffect =>
+                DamagePacket.Of(DamageType.Physical, Get(Stat.SpellMinimumBasePhysicalDamage), Get(Stat.SpellMaximumBasePhysicalDamage))
+                    .Convert(new DamageConversion().AddSkill(DamageType.Physical, DamageType.Cold, Get(Stat.BasePhysicalDamagePctToConvertToCold))),
+            DreadCentipedeTendrilEffect =>
+                DamagePacket.Of(DamageType.Lightning, Get(Stat.SpellMinimumBaseLightningDamage), Get(Stat.SpellMaximumBaseLightningDamage)),
+            FearBeamBarrageEffect or FearOrbShatterEffect =>
+                DamagePacket.Of(DamageType.Fire, Get(Stat.SpellMinimumBaseFireDamage), Get(Stat.SpellMaximumBaseFireDamage)),
+            _ => throw new ArgumentOutOfRangeException(nameof(effect)),
+        };
+        return Attack(player, boss.Variety!, boss.Level, effect) with
+        {
+            Effect = effect, Spell = true, Damage = damage, Ailments = IncomingAilmentSettings(Get),
+        };
     }
 
     internal static MonsterAttack Attack(Player player, MonsterCatalog.Variety variety, int level, int effect,
