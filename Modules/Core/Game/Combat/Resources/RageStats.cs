@@ -4,6 +4,8 @@ using GameServer.Core.World;
 /// <summary>Current (3.25+) Rage inputs and derived native stats, independent of any class selection.</summary>
 public static class RageStats
 {
+    internal static readonly uint PainshedTakenFinal = Stat.Of("server_painshed_damage_taken_+%_final");
+
     public const uint PhysicalAddedAsFirePerRage = Stat.PhysicalDamagePctToAddAsFirePerRage,
         BleedDotMultiplierPerRagePerEquippedAxe = Stat.BleedDotMultiplierPlusPerRageIfEquippedAxe,
         FireDotMultiplierPerRage = Stat.FireDotMultiplierPlusPerRage;

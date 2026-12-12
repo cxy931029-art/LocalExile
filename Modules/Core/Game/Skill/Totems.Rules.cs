@@ -992,8 +992,18 @@ public static partial class Game
         var covering = ReceivedTotemAura(player, now);
         // The player walking in or out of an aura is its zone's event; a totem's end is timed.
         double? next = null;
+        double lastExpiry = now;
         foreach (var totem in player.Totems.Living(now))
+        {
+            lastExpiry = Math.Max(lastExpiry, totem.Until);
             if (totem.Aura is not null) next = Math.Min(next ?? double.PositiveInfinity, totem.Until);
+        }
+        const uint spire = Stat.DamageTakenPlusPctFinalIfYouHaveAnActiveTotemFromAbyssBloodline;
+        if (stats.GetValueOrDefault(spire) != 0)
+        {
+            if (lastExpiry <= now || player.PlayerLife == 0) stats[spire] = 0;
+            else next = Math.Min(next ?? double.PositiveInfinity, lastExpiry);
+        }
         if (next is double changes) StatsChangeIn(changes - now);
         if (VaalWarchiefMeleeBonus(player, now) is > 0 and var melee)
             stats[Stat.SlamAncestorTotemGrantedMeleeDamagePlusPctFinal] = melee;
