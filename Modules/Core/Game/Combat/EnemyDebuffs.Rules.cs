@@ -42,7 +42,7 @@ public static partial class Game
             if (Dist(m.Walk.Position(now), at) > radius || !ApplyPlayerTauntLocked(player, m, now, seconds)) continue;
             taunted++;
             if (fromWarcry) MarkWarcryTaunted(m, player.Id, m.TauntedUntil);
-            if (intimidate) ApplyIntimidateLocked(m, now, m.TauntedUntil, stunDurationPct);
+            if (intimidate) ApplyPlayerIntimidateLocked(player, m, now, m.TauntedUntil, stunDurationPct);
         }
         return taunted;
     }
@@ -62,7 +62,20 @@ public static partial class Game
                 + ConsecratedEnemyDamageTaken(player, target.ObjectId))
         };
         target.PresentationChanged?.Invoke();
-        int chance = StatSourceValues(player).GetValueOrDefault(Stat.ChanceToGainEnduranceChargeWhenYouTauntEnemyPct);
+        var stats = StatSourceValues(player);
+        int life = stats.GetValueOrDefault(Stat.LifeGainedOnTauntingEnemy);
+        if (life > 0 && !LifeRecovery.NonLeechBlocked(stats.GetValueOrDefault))
+        {
+            var leech = LeechOf(player);
+            uint before = player.PlayerLife;
+            player.PlayerLife = PetrifiedBlood.RecoverLife(player, before, life, ref leech.LifeInstantCarry, minimum: 1);
+            if (player.PlayerLife != before)
+            {
+                leech.InstantLifeChanged = true;
+                if (player.PlayerLife >= LifeCap(player)) TrimLeechLocked(player);
+            }
+        }
+        int chance = stats.GetValueOrDefault(Stat.ChanceToGainEnduranceChargeWhenYouTauntEnemyPct);
         if (RandomRolls.Chance(chance, 100, AreaRng(player)))
             ChargesOf(player).Enqueue(new ChargeEvent.Grant(ChargeType.Endurance, 1, "taunt"));
         return true;
@@ -132,6 +145,13 @@ public static partial class Game
         {
             bool hadProfaneMalediction = m.HasSourceValues && m.HasSourceValue(player.Id, ProfaneMaledictionSourceKey);
             m.ForgetSource(player.Id);
+            // Leaving drops the owner's zones before their next aura step, including on dormant monsters.
+            if (m.PlayerAuras.Count != 0)
+                foreach (var key in m.PlayerAuras.Keys.Where(key => key.Peer == player.Id).ToArray())
+                {
+                    m.PlayerAuras.Remove(key);
+                    player.Area.Buffs.Clear(m.ObjectId, key.Definition, player.Id);
+                }
             if (hadProfaneMalediction) PresentMaledictionLocked(player, m.ObjectId, m, now);
             RemovePlayerCursesOnMonsterLocked(player, m.ObjectId, m, allOwned: true);
             RemovePhysicalEnemyAuras(m, player);
@@ -609,6 +629,19 @@ public static partial class Game
         (Stat.LocalDisplayNearbyEnemyChaosDamageResistancePct, Stat.BaseChaosDamageResistancePct, 300, 1191, "EnemyChaosResistanceAuraInfluence1_"),
     ];
 
+    // Garb of the Ephemeral grants an enemy aura, independent of the action speed floor on allies.
+    const ushort GarbCriticalBuff = 1290;
+    const int GarbCriticalTemplate = 285;
+
+    static void AddBodyArmourEnemyAuras(Player player, List<PassiveBuffAuras.Aura> auras)
+    {
+        if (ItemsOf(player).Items(PlayerInventories.BodyArmour).FirstOrDefault() is not { } armour
+            || IsInactive(player, armour.Id)) return;
+        var mods = ItemsFor(player).Mods;
+        if (ItemModStats.ModifierStatValue(armour.Item, mods, Stat.LocalDisplayNearbyEnemiesCannotCrit) > 0)
+            auras.Add(new(GarbCriticalTemplate, "NearbyEnemiesCannotCritUnique__1", GarbCriticalBuff, 60, [3], []));
+    }
+
     static void AddHelmetEnemyAuras(Player player, List<PassiveBuffAuras.Aura> auras)
     {
         if (ItemsOf(player).Items(PlayerInventories.Helmet).FirstOrDefault() is not { } helmet
@@ -658,7 +691,11 @@ public static partial class Game
         if (DynamicScalingStats.NearbyUnnerveRadius(playerStats) is int unnerveRadius and > 0)
             auras.Add(new(0, "NearbyEnemiesAreUnnervedUnique__1", UnnervedBuffRow, unnerveRadius, [3], []));
         bool alive = player.PlayerLife > 0;
-        if (alive && !InTown(player)) AddHelmetEnemyAuras(player, auras);
+        if (alive && !InTown(player))
+        {
+            AddHelmetEnemyAuras(player, auras);
+            AddBodyArmourEnemyAuras(player, auras);
+        }
         int crushRage = playerStats.GetValueOrDefault(Stat.NearbyEnemiesAreCrushedWhileYouHaveXRage);
         if (alive && crushRage > 0 && playerStats.GetValueOrDefault(Stat.CurrentRage) >= crushRage)
             auras.Add(new(0, "EnemiesCrushedWithRage", CrushedBuffRow, 30, [3], []));
@@ -675,8 +712,14 @@ public static partial class Game
             && ReservationAura(player, "HeraldOfIce") is { AffectsSelf: true };
         bool heraldryLightning = playerStats.GetValueOrDefault(Stat.NearbyEnemiesHaveLightningExposureWhileYouAreAffectedByHeraldOfThunder) != 0
             && ReservationAura(player, "HeraldOfThunder") is { AffectsSelf: true };
+        bool greyWind = false;
+        if (alive && playerStats.GetValueOrDefault(Stat.NearbyEnemiesHaveFireExposureWhileYouAreAtMaximumRage) != 0)
+        {
+            var rage = player.Rage.Read(now, RageStats.Inputs(player, playerStats.GetValueOrDefault));
+            greyWind = rage.Maximum > 0 && rage.Current == rage.Maximum;
+        }
         var nearbyExposures = (
-            Fire: alive && (masterOfFire || heraldryFire)
+            Fire: alive && (masterOfFire || heraldryFire || greyWind)
                 ? InflictedExposure(playerStats.GetValueOrDefault, DamageType.Fire, DefaultExposure) : 0,
             Cold: alive && heraldryCold
                 ? InflictedExposure(playerStats.GetValueOrDefault, DamageType.Cold, DefaultExposure) : 0,
@@ -1109,7 +1152,8 @@ public static partial class Game
             else if (!m.PlayerAuras.ContainsKey((player.Id, aura.Definition)))
             {
                 m.PlayerAuras[(player.Id, aura.Definition)] = 1;
-                player.Area.Buffs.Set(id, new(aura.Definition, player.Id));
+                player.Area.Buffs.Set(id, new(aura.Definition, player.Id,
+                    Values: aura.Row == GarbCriticalTemplate ? [1u] : null));
                 counts[0]++;
             }
             if (scope.Impurities?.TryGetValue(aura.Definition, out double until) == true)
