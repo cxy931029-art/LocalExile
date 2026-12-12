@@ -642,7 +642,7 @@ public static partial class MonsterSkills
         }
         string? effectId = a.Effect is int effectRow && use.Shape == MonsterSkillShape.Travel
             ? SkillsFor(player).EffectId(effectRow) : null;
-        bool memoryPhase = player.Layout.Id == DistantMemory.Area && m.Variety is { } variety
+        bool memoryPhase = m.Variety is { } variety && DistantMemory.IsGuardianArea(player.Layout.Id, variety.Row)
             && a.Effect is int memoryEffect && DistantMemory.IsPhaseEffect(variety, memoryEffect);
         bool delayedWarp = use.Shape == MonsterSkillShape.Travel && a.Effect is int warpEffect
             && SkillCatalog.ActionTypeId(warpEffect) == "LightningWarp";

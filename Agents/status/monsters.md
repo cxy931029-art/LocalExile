@@ -5,6 +5,7 @@ Part of [Status](../Status.md); what to build next in this area is in
 
 ## Works (verified with the real client)
 
+- Distant Memory guardians pause attacks until their reinforcement wave dies.
 - Liantra fires separate volleys from the ground and in the air in Tower.
 - Liantra empowers Bazur in Tower, enabling his stronger melee attack, hook and levitating slam.
 - The Master of the Blade channels and releases Blade Flurry in Strand.

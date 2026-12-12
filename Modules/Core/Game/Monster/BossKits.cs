@@ -503,7 +503,7 @@ public static class BossKits
             double cooldown = catalog.CooldownMs(effect, effectLevel) / 1000d;
             if (DistantMemory.IsPhaseEffect(variety, effect))
             {
-                if (player.Layout.Id != DistantMemory.Area) continue;
+                if (!DistantMemory.IsGuardianArea(player.Layout.Id, variety.Row)) continue;
                 ushort phaseId = (ushort)(0x4000 + kit.Count);
                 var phaseBase = AttackFor(player, variety, level, effect, phaseId) with { Effect = effect };
                 var phaseAttack = DistantMemory.PhaseAttack(player, variety, phaseBase, effect);

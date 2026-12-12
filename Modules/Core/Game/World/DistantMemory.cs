@@ -6,7 +6,9 @@ internal static class DistantMemory
 {
     internal const string Area = "Synthesis_MapGuardian1";
     internal const int MinionPhase = 8016;
-    const int Guardian = 7582, Drone = 7651;
+    const int Rewritten = 7594, GolemPhase = 8017;
+    const string ShieldArt = "Metadata/Effects/Spells/monsters_effects/League_Synthesis/guardians_fx/mitigation_shield/shield.ao";
+    static int Reinforcement(int row) => row == Rewritten ? 7580 : 7651;
     const string ShieldKey = "Synthete minion phase";
     const double ShieldDuration = 25;
     static readonly IReadOnlyDictionary<uint, int> ShieldStats = new Dictionary<uint, int>
@@ -15,13 +17,22 @@ internal static class DistantMemory
     };
     static readonly RuleTable<SpawnedMonster, Wave> Waves = new();
 
-    sealed class Wave { public bool Starting = true; }
+    sealed class Wave
+    {
+        public bool Starting = true;
+        public readonly List<CampaignBossHelpers.TimedEffect> Effects = [];
+    }
 
     internal static bool IsPhaseEffect(MonsterCatalog.Variety variety, int effect) =>
-        variety.Row == Guardian && effect == MinionPhase;
+        variety.Row switch
+        {
+            7582 or 7586 or 7590 => effect == MinionPhase,
+            Rewritten => effect == GolemPhase,
+            _ => false,
+        };
 
     internal static bool IsShielded(SpawnedMonster boss) =>
-        boss.Variety?.Row == Guardian && boss.TemporaryStats.ContainsKey(ShieldKey);
+        boss.TemporaryStats.ContainsKey(ShieldKey);
 
     internal const string QuicksandKind = "SynthesisQuicksand";
     internal const string QuicksandStartArt = "Metadata/Effects/Spells/monsters_effects/League_Synthesis/bosses/all_voidsand_start.ao";
@@ -83,7 +94,8 @@ internal static class DistantMemory
     {
         if (!MonsterSummonerCurrentLocked(player, id, boss) || Waves.TryGetValue(boss, out _)
             || boss.TemporaryStats.ContainsKey(ShieldKey)
-            || Monsters.Find(Drone.ToString()) is not { Supported: true } variety) return;
+            || boss.Variety is not { } guardian || !IsGuardianArea(player.Layout.Id, guardian.Row)
+            || Monsters.Find(Reinforcement(guardian.Row).ToString()) is not { Supported: true } variety) return;
         var wave = new Wave();
         Waves.AddOrUpdate(boss, wave);
         boss.ScriptHeld = true;
@@ -96,7 +108,11 @@ internal static class DistantMemory
         var center = boss.Walk.Position(now);
         try
         {
-            await SetMonsterStateAsync(player, id, boss, "minion_phase", 1);
+            // Rewritten has a separate golem action and no minion_phase state.
+            if (guardian.Row == Rewritten)
+                await CampaignBossHelpers.SpawnTimedEffect(player, wave.Effects, center, ShieldArt, now + ShieldDuration);
+            else
+                await SetMonsterStateAsync(player, id, boss, "minion_phase", 1);
             const int count = 4;
             var summon = new SkillCatalog.MonsterSummonInfo(variety.Row, count, 0, NoRewards: true, 0, 0)
             {
@@ -126,14 +142,13 @@ internal static class DistantMemory
         {
             await SyntheteMark.Tick(player);
             await SyntheteVolatiles.Tick(player);
-            return;
         }
         foreach (var (id, boss) in player.Area.Monsters.ToArray())
         {
-            if (boss.Variety?.Row != Guardian || !boss.TemporaryStats.ContainsKey(ShieldKey)) continue;
+            if (!IsShielded(boss) || boss.Variety is not { } guardian) continue;
             if (Waves.TryGetValue(boss, out var wave) && wave.Starting) continue;
             if (!boss.Dead && player.Area.Monsters.Values.Any(m => m.SummonerId == id
-                && m.Variety?.Row == Drone && !m.Dead && m.Life > 0))
+                && m.Variety?.Row == Reinforcement(guardian.Row) && !m.Dead && m.Life > 0))
             {
                 boss.ScriptHeld = true;
                 boss.BusyUntil = double.PositiveInfinity;
@@ -143,7 +158,8 @@ internal static class DistantMemory
             boss.BusyUntil = AreaTime(player);
             boss.RemoveTemporaryStats(ShieldKey);
             Waves.Remove(boss);
-            if (!boss.Dead)
+            if (wave is { Effects.Count: > 0 }) await CampaignBossHelpers.ClearAllEffects(player, wave.Effects);
+            if (!boss.Dead && guardian.Row != Rewritten)
                 await SetMonsterStateAsync(player, id, boss, "minion_phase", 0);
         }
     }
