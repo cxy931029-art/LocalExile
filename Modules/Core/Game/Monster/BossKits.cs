@@ -213,7 +213,8 @@ public static class BossKits
         if (hydraTeleport) return true;
         if (id == MercenaryPortalOut || effect == MonsterSkills.FleshrendRaisePayload) return false;
         if (MonsterSkills.IsFleshrendRaise(effect)) return true;
-        if (JeineiCloneArrows.Handles(variety, effect))
+        if (JeineiCloneArrows.Handles(variety, effect)
+            || CellsGhostBrutus(variety, effect))
             return true;
         if (id is not null && (id.Contains("Teleport", StringComparison.Ordinal)
             || (!forSummon && id.Contains("Daemon", StringComparison.Ordinal))
@@ -244,6 +245,9 @@ public static class BossKits
     internal static bool IsLeapDamagePayload(string id, int effect) =>
         id.StartsWith("GA", StringComparison.Ordinal) && id.Contains("Leap", StringComparison.Ordinal)
         && id.EndsWith("Damage", StringComparison.Ordinal) && SkillCatalog.ActionTypeId(effect) == "GeometryAttack";
+
+    static bool CellsGhostBrutus(MonsterCatalog.Variety variety, int effect) =>
+        variety.Row == 6171 && effect == 8514;
 
     internal static bool IsUnboundTriggeredPayload(SkillCatalog catalog, string id, int effect)
     {
@@ -534,9 +538,25 @@ public static class BossKits
                 continue;
             }
             bool isBarrage = BossMoves.IsBarrage(catalog, effect);
-            if (JeineiCloneArrows.Handles(variety, effect))
+            if (JeineiCloneArrows.Handles(variety, effect)
+                || CellsGhostBrutus(variety, effect))
             {
                 var towerAttack = AttackFor(player, variety, level, effect, (ushort)(0x4000 + kit.Count)) with { Effect = effect };
+                if (CellsGhostBrutus(variety, effect))
+                {
+                    var actionStats = GolemData.Skill(catalog, effect, level).Stats;
+                    double delay = actionStats.GetValueOrDefault(Stat.BaseSkillEffectDuration) / 1000d;
+                    if (delay <= 0) continue;
+                    double radius = AreaRadius(catalog, effect, level) ?? 16;
+                    kit.Add(new(effect, ScaleNewNativeAction(towerAttack with
+                    {
+                        Effect = effect, Projectile = null, AreaRadius = radius, AreaAtSelf = false,
+                        Range = Math.Max(towerAttack.Range, 55), Ranged = true,
+                        Strike = new(delay, RottingCoreSoulsEncounter.ShavBrutusPrepArt,
+                            RottingCoreSoulsEncounter.ShavBrutusBigArt, 1.3, StrikesTogether: false),
+                    }), Math.Max(cooldown, 10.5)));
+                    continue;
+                }
                 if (JeineiCloneArrows.Handles(variety, effect))
                 {
                     var cloneArrow = towerAttack with
