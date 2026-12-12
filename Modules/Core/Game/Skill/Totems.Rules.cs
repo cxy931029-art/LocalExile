@@ -387,7 +387,8 @@ public static partial class Game
         if (critical && sources.LifeLeechOnAttackCritical > 0 && taken.MinTotal > 0)
             amounts.Life += directDamage * (sources.LifeLeechOnAttackCritical / 10000d);
         amounts.Life += sources.OverkillLife(directDamage, targetLifeBefore);
-        if (target.Effects[Stat.CannotHaveLifeLeechedFrom] != 0) amounts.Life = 0;
+        if (critical && sources.NoLifeLeechOnCritical || target.Effects[Stat.CannotHaveLifeLeechedFrom] != 0)
+            amounts.Life = 0;
         if (target.Effects[Stat.CannotHaveEnergyShieldLeechedFrom] != 0) amounts.EnergyShield = 0;
         if (amounts.Life <= 0 && amounts.EnergyShield <= 0) return;
 
@@ -1404,7 +1405,7 @@ public static partial class Game
             if (!attack) ArcaneSurgeOnSpellHitLocked(player, ownerStats, m);
             if (canLeech)
             {
-                LeechFromTotemHitLocked(player, m, directDamage, now, ownerStats, totemPhysicalLeech);
+                LeechFromTotemHitLocked(player, m, directDamage, now, ownerStats, crit, totemPhysicalLeech);
                 if (takenForLeech is { } leechTaken)
                     GrantTotemSelfLeechLocked(player, totem, m, leechTaken, directDamage, lifeBefore, crit, totemLeech, now);
             }

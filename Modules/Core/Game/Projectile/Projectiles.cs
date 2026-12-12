@@ -1436,7 +1436,7 @@ public static partial class Game
             double totemPhysicalLeech = canTotemLeech
                 ? TotemPhysicalAttackLeechRate(target, mitigated, !shot.Spell, at, takenRules, player) : 0;
             if (shot.FromMine)
-                LeechPlacedMineHitLocked(Player, target, mitigated, shot.Spell, damage, at, player, contact.Target.Id, takenRules);
+                LeechPlacedMineHitLocked(Player, target, mitigated, shot.Spell, damage, at, player, critical, contact.Target.Id, takenRules);
             else if (canTotemLeech)
                 taken = MonsterTakenComponents(target, mitigated, shot.Spell, at, takenRules);
             else if (!shot.FromTrapOrMine && !shot.FromTotem)
@@ -1477,7 +1477,7 @@ public static partial class Game
             ApplyFlameWallBurn(contact, target, Player.Area);
             if (shot.FromTotem && !immune)
             {
-                LeechFromTotemHitLocked(Player, target, directDamage, at, player, totemPhysicalLeech);
+                LeechFromTotemHitLocked(Player, target, directDamage, at, player, critical, totemPhysicalLeech);
                 if (canTotemLeech && taken is { } totemTaken)
                     GrantTotemSelfLeechLocked(Player, FindTotemById(Player, contact.Projectile.Use.Emitter.Id),
                         target, totemTaken, directDamage, lifeBefore, critical, shot.Leech, at);
