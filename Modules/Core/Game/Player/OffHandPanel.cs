@@ -31,7 +31,14 @@ public static partial class Game
         int mainHandAttackSpeedPct, IReadOnlyDictionary<uint, int>? own, int blindLess = 0,
         bool elusiveActive = false, int extraCriticalMultiplier = 0) =>
         OffHandPanelStats(offhandWeapon, activeOffHand, currentPools, weaponProfile, catalog, attackCriticalMultiplier,
-            player, mainLocal, offLocal, mainHandAttackSpeedPct, own, blindLess, elusiveActive, extraCriticalMultiplier, 0);
+            player, mainLocal, offLocal, mainHandAttackSpeedPct, own, blindLess, elusiveActive, extraCriticalMultiplier,
+            OffHandSecondSight(player, blindLess));
+
+    // A caller without a Player can supply a temporary Blind penalty or permanent self-Blind in the stat inputs.
+    static int OffHandSecondSight(IReadOnlyDictionary<uint, int> stats, int blindLess) =>
+        stats.GetValueOrDefault(Stat.CannotBeBlinded) == 0 && (blindLess > 0 ||
+            stats.GetValueOrDefault(Stat.KeystoneBlindMonk) != 0 || stats.GetValueOrDefault(Stat.YouAreBlind) != 0)
+            ? SecondSightModifier(stats) : 0;
 
     static List<(uint Stat, int Value)>? OffHandPanelStats(Func<SkillCatalog.Unarmed?> offhandWeapon,
         Func<(Item Item, ItemCatalog.BaseType? Type)?> activeOffHand, Func<CharacterStats.Pools> currentPools,

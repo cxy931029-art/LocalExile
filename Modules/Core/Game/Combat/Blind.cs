@@ -98,9 +98,15 @@ public static partial class Game
     static int SecondSightCriticalMore(Player player, IReadOnlyDictionary<uint, int> stats, bool melee)
     {
         if (!melee) return 0;
-        int more = stats.GetValueOrDefault(Stat.KeystoneBlindMonkMeleeCriticalStrikeChancePlusPctFinal);
-        if (more == 0 && stats.GetValueOrDefault(Stat.KeystoneBlindMonk) != 0) more = TimelessAndRageMasteryMechanics.SecondSightMeleeCritMorePct;
+        int more = SecondSightModifier(stats);
         return more != 0 && PlayerBlindValue(player, stats).Less > 0 ? more : 0;
+    }
+
+    static int SecondSightModifier(IReadOnlyDictionary<uint, int> stats)
+    {
+        int more = stats.GetValueOrDefault(Stat.KeystoneBlindMonkMeleeCriticalStrikeChancePlusPctFinal);
+        return more == 0 && stats.GetValueOrDefault(Stat.KeystoneBlindMonk) != 0
+            ? TimelessAndRageMasteryMechanics.SecondSightMeleeCritMorePct : more;
     }
 
     /// <summary>Effective accuracy/evasion penalty (%) and active Blind expiry, or (0, 0) when clear.
