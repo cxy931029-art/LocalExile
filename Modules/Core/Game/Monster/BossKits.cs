@@ -203,7 +203,7 @@ public static class BossKits
             // A summon's movement attack is how it reaches the player (Doubt's spider MonsterFlickerStrike); a boss
             // keeps only its non-movement skills unless it has a scripted travel action.
             || (catalog.IsMovement(effect) && !hydraTeleport && !JeineiCloneArrows.Handles(variety, effect)
-                && !(forSummon && catalog.IsAttack(effect)))
+                && !TowerLevitation(variety, effect) && !(forSummon && catalog.IsAttack(effect)))
             // An aura is no move: it stands on the monster from its spawn (MonsterSkills.Auras).
             || catalog.IsAura(effect) && !(auraAttacks && catalog.IsAttack(effect))) return false;
         if (DistantMemory.IsQuicksandEffect(variety, effect)
@@ -219,7 +219,8 @@ public static class BossKits
             || CellsGhostBrutus(variety, effect)
             || StrandBladeFlurry(variety, effect)
             || TowerPair.EmpowerSkill(variety, effect) || TowerPair.EmpoweredSkill(variety, effect)
-            || TowerWallHook(variety, effect))
+            || TowerWallHook(variety, effect)
+            || TowerLevitation(variety, effect) || variety.Row == TowerPair.Bazur && effect == 6710)
             return true;
         if (id is not null && (id.Contains("Teleport", StringComparison.Ordinal)
             || (!forSummon && id.Contains("Daemon", StringComparison.Ordinal))
@@ -547,7 +548,8 @@ public static class BossKits
                 || CellsGhostBrutus(variety, effect)
                 || StrandBladeFlurry(variety, effect)
                 || TowerPair.EmpowerSkill(variety, effect)
-                || TowerWallHook(variety, effect))
+                || TowerWallHook(variety, effect)
+                || TowerLevitation(variety, effect) || variety.Row == TowerPair.Bazur && effect is 6710 or 6712)
             {
                 var towerAttack = AttackFor(player, variety, level, effect, (ushort)(0x4000 + kit.Count)) with { Effect = effect };
                 if (TowerPair.EmpowerSkill(variety, effect))
@@ -563,6 +565,20 @@ public static class BossKits
                     }, duration + 2));
                     continue;
                 }
+                if (TowerLevitation(variety, effect))
+                {
+                    var actionStats = GolemData.Skill(catalog, effect, level).Stats;
+                    double radius = AreaRadius(catalog, effect, level)
+                        ?? SkillArea.Radius(18, key => actionStats.GetValueOrDefault(key), spell: false);
+                    kit.Add(new(effect, ScaleNewNativeAction(towerAttack with
+                    {
+                        Effect = effect, Seconds = catalog.CastTimeMs(effect) / 1000d,
+                        AreaRadius = radius, Range = 52, Ranged = true, Projectile = null,
+                        AreaHitsAllPlayers = true,
+                        Use = new(MonsterSkillShape.TargetDebuff, 0, 0, actionStats),
+                    }), Math.Max(cooldown, 11)));
+                    continue;
+                }
                 if (TowerWallHook(variety, effect))
                 {
                     kit.Add(new(effect, ScaleNewNativeAction(towerAttack with
@@ -570,6 +586,16 @@ public static class BossKits
                         Effect = effect, Projectile = null, Range = 60, Ranged = true, StationaryAttack = true,
                         Use = new(MonsterSkillShape.TargetDebuff, 0, 0, new Dictionary<uint, int>()),
                     }), Math.Max(cooldown, 7)) { MinRange = 14, CooldownGroup = 6367 });
+                    continue;
+                }
+                if (variety.Row == TowerPair.Bazur && effect is 6710 or 6712)
+                {
+                    var slam = Shaped(player, variety, level, effect, towerAttack) ?? (towerAttack with
+                    {
+                        AreaRadius = AreaRadius(catalog, effect, level) ?? 14,
+                        Range = Math.Max(towerAttack.Range, 28), Ranged = true,
+                    });
+                    kit.Add(new(effect, ScaleNewNativeAction(slam), Math.Max(cooldown, 6.5)) { CooldownGroup = 6710 });
                     continue;
                 }
                 if (StrandBladeFlurry(variety, effect))
