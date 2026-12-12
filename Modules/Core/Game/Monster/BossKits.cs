@@ -215,12 +215,10 @@ public static class BossKits
         if (hydraTeleport) return true;
         if (id == MercenaryPortalOut || effect == MonsterSkills.FleshrendRaisePayload) return false;
         if (MonsterSkills.IsFleshrendRaise(effect)) return true;
-        if (JeineiCloneArrows.Handles(variety, effect)
-            || CellsGhostBrutus(variety, effect)
-            || StrandBladeFlurry(variety, effect)
-            || TowerPair.EmpowerSkill(variety, effect) || TowerPair.EmpoweredSkill(variety, effect)
-            || TowerWallHook(variety, effect)
-            || TowerLevitation(variety, effect) || variety.Row == TowerPair.Bazur && effect == 6710)
+        if (TowerPair.EmpowerSkill(variety, effect) || TowerPair.EmpoweredSkill(variety, effect)
+            || TowerProjectiles(variety, effect) || TowerWallHook(variety, effect) || TowerLevitation(variety, effect)
+            || variety.Row == TowerPair.Bazur && effect == 6710
+            || JeineiCloneArrows.Handles(variety, effect) || CellsGhostBrutus(variety, effect) || StrandBladeFlurry(variety, effect))
             return true;
         if (id is not null && (id.Contains("Teleport", StringComparison.Ordinal)
             || (!forSummon && id.Contains("Daemon", StringComparison.Ordinal))
@@ -544,20 +542,17 @@ public static class BossKits
                 continue;
             }
             bool isBarrage = BossMoves.IsBarrage(catalog, effect);
-            if (JeineiCloneArrows.Handles(variety, effect)
-                || CellsGhostBrutus(variety, effect)
-                || StrandBladeFlurry(variety, effect)
-                || TowerPair.EmpowerSkill(variety, effect)
-                || TowerWallHook(variety, effect)
-                || TowerLevitation(variety, effect) || variety.Row == TowerPair.Bazur && effect is 6710 or 6712)
+            if (TowerPair.EmpowerSkill(variety, effect) || TowerProjectiles(variety, effect)
+                || TowerLevitation(variety, effect) || TowerWallHook(variety, effect) || variety.Row == TowerPair.Bazur && effect is 6710 or 6712
+                || StrandBladeFlurry(variety, effect) || CellsGhostBrutus(variety, effect) || JeineiCloneArrows.Handles(variety, effect))
             {
-                var towerAttack = AttackFor(player, variety, level, effect, (ushort)(0x4000 + kit.Count)) with { Effect = effect };
+                var actionStats = GolemData.Skill(catalog, effect, level).Stats;
+                var nativeAttack = AttackFor(player, variety, level, effect, (ushort)(0x4000 + kit.Count)) with { Effect = effect };
                 if (TowerPair.EmpowerSkill(variety, effect))
                 {
-                    var actionStats = GolemData.Skill(catalog, effect, level).Stats;
                     double duration = actionStats.GetValueOrDefault(Stat.BaseSkillEffectDuration) / 1000d;
                     if (duration <= 0) continue;
-                    kit.Add(new(effect, towerAttack with
+                    kit.Add(new(effect, nativeAttack with
                     {
                         Effect = effect, Damage = DamagePacket.Empty, Projectile = null, Spell = true,
                         Seconds = 2, Ranged = true, Range = 85,
@@ -565,12 +560,34 @@ public static class BossKits
                     }, duration + 2));
                     continue;
                 }
+                if (TowerProjectiles(variety, effect))
+                {
+                    bool levitating = effect == 6673;
+                    string path = "Metadata/Projectiles/" + (levitating ? "ShavronneLevitatingProjectile" : "ShavronneProjectile");
+                    if (catalog.Projectile(path) is not { } art) continue;
+                    double radius = SkillArea.Radius(10, key => actionStats.GetValueOrDefault(key), spell: true);
+                    var shot = new SkillCatalog.MonsterProjectileInfo(art.Id, art.Speed, true, 2)
+                    {
+                        AreaRadius = radius,
+                        LandingArt = "Metadata/Effects/Spells/monsters_effects/act4/shavronne/projectile_explode.ao",
+                    };
+                    var (min, max) = Monsters.BaseDamage(variety, level) ?? (8, 12);
+                    var damage = nativeAttack.Damage.IsZero
+                        ? DamagePacket.Of(DamageType.Lightning, min * .9, max * .9) : nativeAttack.Damage;
+                    double cast = catalog.CastTimeMs(effect) / 1000d;
+                    kit.Add(new(effect, ScaleNewNativeAction(nativeAttack with
+                    {
+                        Damage = damage, Effect = effect, Spell = true, Seconds = cast, Range = 70,
+                        Ranged = true, AreaRadius = radius, Projectile = shot,
+                        Use = new(MonsterSkillShape.TargetDebuff, 0, cast, actionStats),
+                    }), Math.Max(cooldown, cast + 5)) { CooldownGroup = 6715 });
+                    continue;
+                }
                 if (TowerLevitation(variety, effect))
                 {
-                    var actionStats = GolemData.Skill(catalog, effect, level).Stats;
                     double radius = AreaRadius(catalog, effect, level)
                         ?? SkillArea.Radius(18, key => actionStats.GetValueOrDefault(key), spell: false);
-                    kit.Add(new(effect, ScaleNewNativeAction(towerAttack with
+                    kit.Add(new(effect, ScaleNewNativeAction(nativeAttack with
                     {
                         Effect = effect, Seconds = catalog.CastTimeMs(effect) / 1000d,
                         AreaRadius = radius, Range = 52, Ranged = true, Projectile = null,
@@ -581,7 +598,7 @@ public static class BossKits
                 }
                 if (TowerWallHook(variety, effect))
                 {
-                    kit.Add(new(effect, ScaleNewNativeAction(towerAttack with
+                    kit.Add(new(effect, ScaleNewNativeAction(nativeAttack with
                     {
                         Effect = effect, Projectile = null, Range = 60, Ranged = true, StationaryAttack = true,
                         Use = new(MonsterSkillShape.TargetDebuff, 0, 0, new Dictionary<uint, int>()),
@@ -590,19 +607,18 @@ public static class BossKits
                 }
                 if (variety.Row == TowerPair.Bazur && effect is 6710 or 6712)
                 {
-                    var slam = Shaped(player, variety, level, effect, towerAttack) ?? (towerAttack with
+                    var slam = Shaped(player, variety, level, effect, nativeAttack) ?? (nativeAttack with
                     {
                         AreaRadius = AreaRadius(catalog, effect, level) ?? 14,
-                        Range = Math.Max(towerAttack.Range, 28), Ranged = true,
+                        Range = Math.Max(nativeAttack.Range, 28), Ranged = true,
                     });
                     kit.Add(new(effect, ScaleNewNativeAction(slam), Math.Max(cooldown, 6.5)) { CooldownGroup = 6710 });
                     continue;
                 }
                 if (StrandBladeFlurry(variety, effect))
                 {
-                    var actionStats = GolemData.Skill(catalog, effect, level).Stats;
                     double range = 2 * SkillArea.Radius(22, key => actionStats.GetValueOrDefault(key), spell: false);
-                    kit.Add(new(effect, ScaleNewNativeAction(towerAttack with
+                    kit.Add(new(effect, ScaleNewNativeAction(nativeAttack with
                     {
                         Effect = effect, Projectile = null, Range = range, Ranged = true,
                         StationaryAttack = true, AreaHitsAllPlayers = true,
@@ -612,14 +628,13 @@ public static class BossKits
                 }
                 if (CellsGhostBrutus(variety, effect))
                 {
-                    var actionStats = GolemData.Skill(catalog, effect, level).Stats;
                     double delay = actionStats.GetValueOrDefault(Stat.BaseSkillEffectDuration) / 1000d;
                     if (delay <= 0) continue;
                     double radius = AreaRadius(catalog, effect, level) ?? 16;
-                    kit.Add(new(effect, ScaleNewNativeAction(towerAttack with
+                    kit.Add(new(effect, ScaleNewNativeAction(nativeAttack with
                     {
                         Effect = effect, Projectile = null, AreaRadius = radius, AreaAtSelf = false,
-                        Range = Math.Max(towerAttack.Range, 55), Ranged = true,
+                        Range = Math.Max(nativeAttack.Range, 55), Ranged = true,
                         Strike = new(delay, RottingCoreSoulsEncounter.ShavBrutusPrepArt,
                             RottingCoreSoulsEncounter.ShavBrutusBigArt, 1.3, StrikesTogether: false),
                     }), Math.Max(cooldown, 10.5)));
@@ -627,9 +642,9 @@ public static class BossKits
                 }
                 if (JeineiCloneArrows.Handles(variety, effect))
                 {
-                    var cloneArrow = towerAttack with
+                    var cloneArrow = nativeAttack with
                     {
-                        Effect = effect, Ranged = true, Range = Math.Max(towerAttack.Range, 50),
+                        Effect = effect, Ranged = true, Range = Math.Max(nativeAttack.Range, 50),
                         Damage = DamagePacket.Empty, Projectile = null, Release = null, ReleaseEffect = null,
                     };
                     cloneArrow = effect == JeineiCloneArrows.Trap

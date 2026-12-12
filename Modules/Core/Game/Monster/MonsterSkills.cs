@@ -605,6 +605,11 @@ public static partial class MonsterSkills
         }
         bool isCyclone = use.Shape == MonsterSkillShape.Travel
             && a.Effect is int cycEffect && SkillCatalog.ActionTypeId(cycEffect) == "Cyclone";
+        if (TowerProjectiles(m.Variety, a.Effect))
+        {
+            await PlayTowerProjectiles(player, id, m, action, a, use.Seconds);
+            return;
+        }
         if (TowerLevitation(m.Variety, a.Effect))
         {
             await PlayTowerLevitation(player, id, m, action, a);
