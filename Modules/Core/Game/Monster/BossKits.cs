@@ -214,7 +214,8 @@ public static class BossKits
         if (id == MercenaryPortalOut || effect == MonsterSkills.FleshrendRaisePayload) return false;
         if (MonsterSkills.IsFleshrendRaise(effect)) return true;
         if (JeineiCloneArrows.Handles(variety, effect)
-            || CellsGhostBrutus(variety, effect))
+            || CellsGhostBrutus(variety, effect)
+            || StrandBladeFlurry(variety, effect))
             return true;
         if (id is not null && (id.Contains("Teleport", StringComparison.Ordinal)
             || (!forSummon && id.Contains("Daemon", StringComparison.Ordinal))
@@ -539,9 +540,22 @@ public static class BossKits
             }
             bool isBarrage = BossMoves.IsBarrage(catalog, effect);
             if (JeineiCloneArrows.Handles(variety, effect)
-                || CellsGhostBrutus(variety, effect))
+                || CellsGhostBrutus(variety, effect)
+                || StrandBladeFlurry(variety, effect))
             {
                 var towerAttack = AttackFor(player, variety, level, effect, (ushort)(0x4000 + kit.Count)) with { Effect = effect };
+                if (StrandBladeFlurry(variety, effect))
+                {
+                    var actionStats = GolemData.Skill(catalog, effect, level).Stats;
+                    double range = 2 * SkillArea.Radius(22, key => actionStats.GetValueOrDefault(key), spell: false);
+                    kit.Add(new(effect, ScaleNewNativeAction(towerAttack with
+                    {
+                        Effect = effect, Projectile = null, Range = range, Ranged = true,
+                        StationaryAttack = true, AreaHitsAllPlayers = true,
+                        Use = new(MonsterSkillShape.TargetDebuff, 0, 0, actionStats),
+                    }), Math.Max(cooldown, 7)));
+                    continue;
+                }
                 if (CellsGhostBrutus(variety, effect))
                 {
                     var actionStats = GolemData.Skill(catalog, effect, level).Stats;

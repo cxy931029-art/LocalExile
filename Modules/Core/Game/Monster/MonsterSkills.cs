@@ -604,6 +604,11 @@ public static partial class MonsterSkills
         }
         bool isCyclone = use.Shape == MonsterSkillShape.Travel
             && a.Effect is int cycEffect && SkillCatalog.ActionTypeId(cycEffect) == "Cyclone";
+        if (StrandBladeFlurry(m.Variety, a.Effect))
+        {
+            await PlayStrandBladeFlurry(player, id, m, action, a, use.Stats);
+            return;
+        }
         if (JeineiCloneArrows.Handles(m.Variety, a.Effect))
         {
             await JeineiCloneArrows.Play(player, id, m, action, a);
