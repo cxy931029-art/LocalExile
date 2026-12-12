@@ -174,11 +174,21 @@ static class AtlasBosses
     internal const int NeglectBeamDamageEffect = 7634;
     internal const int NeglectLaserBeamEffect = 7636;
     internal const int NeglectLaserBeam2Effect = 7637;
+    internal const int NeglectSkyFallEffect = 10366;
+    internal const int NeglectSkyFallHitEffect = 7646;
+    internal const int NeglectSkyFallUberEffect = 10367;
+    internal const int NeglectSkyFallUberHitEffect = 7647;
+    internal const int NeglectDodgeForward = 4417;
+    internal const int NeglectDodgeBackward = 4418;
+    internal const int NeglectDodgeLeft = 4419;
+    internal const int NeglectDodgeRight = 4420;
 
     internal const int FearGroundSlamEffect = 7628;
     internal const int FearBurningSlamEffect = 7629;
     internal const int FearStompEffect = 7630;
     internal const int FearSolarNovaEffect = 7631;
+    internal const int FearSummonOrbEffect = 9904;
+    internal const int FearFissureTrailEffect = 7642;
     internal const int FearFissureProjEffect = 12647;
     internal const int FearFissureSlamEffect = 12648;
     internal const int FearLeapEffect = 10577;
@@ -217,6 +227,8 @@ static class AtlasBosses
     internal const int DreadShrinkingNovaEffect = 7649;
     internal const int DreadEyebeamIceEffect = 7650;
     internal const int DreadTeleSlamEffect = 7661;
+    internal const int DreadEmberTendrilsEffect = 9905;
+
     // The casts that own the clips (GrantedEffects.Animation through SpectacularDemonBoss.act); the effects above with no
     // Animation are the sub-skills they land.
     internal const int DreadAltMeleeEffect = 12695;        // BenevolenceAltMelee: OffMelee attack_01, cascadeslam at 1.91 s
@@ -486,9 +498,19 @@ static class AtlasBosses
         BrainProjBlastCastEffect, BrainLargeBarrageCastEffect, BrainProjBlastEffect, BrainLargeBarrageEffect,
         BrainSmallBarrageEffect, BrainDecelProjEffect];
     internal static readonly int[] NeglectEffects = [BossMeleeEffect, NeglectSpawnLasersEffect, NeglectAccelProjEffect,
-        NeglectIceNovaSlamEffect, NeglectBigBlastEffect, NeglectBeamDamageEffect, NeglectLaserBeamEffect, NeglectLaserBeam2Effect];
+        NeglectIceNovaSlamEffect, NeglectBigBlastEffect, NeglectBeamDamageEffect, NeglectLaserBeamEffect, NeglectLaserBeam2Effect,
+        NeglectSkyFallEffect, NeglectSkyFallHitEffect, NeglectDodgeForward, NeglectDodgeBackward,
+        NeglectDodgeLeft, NeglectDodgeRight];
+    internal static readonly int[] NeglectUberEffects = [.. NeglectEffects.Select(e => e switch
+    {
+        NeglectSkyFallEffect => NeglectSkyFallUberEffect,
+        NeglectSkyFallHitEffect => NeglectSkyFallUberHitEffect,
+        _ => e,
+    })];
+    internal static bool IsNeglectUber(MonsterCatalog.Variety? variety) => variety?.Id is NeglectBossUber or NeglectBossUberGauntlet;
+
     internal static readonly int[] FearEffects = [UniqueMeleeEffect, FearGroundSlamEffect, FearBurningSlamEffect,
-        FearStompEffect, FearSolarNovaEffect, FearFissureProjEffect, FearFissureSlamEffect, FearLeapEffect,
+        FearStompEffect, FearSolarNovaEffect, FearSummonOrbEffect, FearFissureProjEffect, FearFissureSlamEffect, FearLeapEffect,
         FearLeapAttackEffect, FearGigaBeamEffect, FearBeamBarrageEffect, FearOrbShatterEffect, FearBigStompEffect,
         FearSpearThrowEffect, FearSpearThrowLowLifeEffect, FearFissureCastEffect, FearBigStompCastEffect, FearSolarOrbsEffect,
         FearSolarOrbsFewEffect, FearSolarOrbsManyEffect, FearBurningGroundEffect, FearStompWaveEffect, FearAimBeamEffect];
@@ -513,7 +535,7 @@ static class AtlasBosses
         DreadShrinkingNovaEffect, DreadEyebeamIceEffect, DreadTeleSlamEffect, DreadAltMeleeEffect, DreadEyebeamCastEffect,
         DreadHarnessMemoryEffect, DreadTeleSlamCastEffect, DreadBulletHellStartColdEffect, DreadBulletHellStartFireEffect,
         DreadChaosOrbSummonEffect, DreadChaosOrbExplosionEffect, DreadChaosBlastEffect, DreadEmberTendrilEffect,
-        DreadChaosShotEffect, DreadCentipedeTendrilEffect];
+        DreadChaosShotEffect, DreadCentipedeTendrilEffect, DreadEmberTendrilsEffect];
     /// <summary>Kit effects the boss's actor plays that its own GrantedEffects do not list: they belong to what it makes
     /// (the volatile orb's BenevolenceBossChaosBallSpawnSuicideExplosion; GSBenevolenceBossEmberTendrilTrigger, which its
     /// SOBenevolenceBossEmberTendrils 9905 triggers) and the server draws them from the boss.</summary>
@@ -545,6 +567,7 @@ static class AtlasBosses
         : IsSearingExarch(variety) ? ExarchEffects
         : IsMaven(variety) ? MavenEffects
         : IsMavenBrain(variety) ? MavenBrainEffects
+        : IsNeglectUber(variety) ? NeglectUberEffects
         : IsNeglect(variety) ? NeglectEffects
         : IsFearUber(variety) ? FearUberEffects
         : IsFear(variety) ? FearEffects
@@ -623,6 +646,29 @@ static class AtlasBosses
         var (low, high) = SirusFractions.GetValueOrDefault(effect, (1.0, 1.0));
         return DamagePacket.Of(DamageType.Physical,
             new DamageRange((int)Math.Floor(min * low), (int)Math.Ceiling(max * high)));
+    }
+
+    // The triggered spells have interpolated base damage at the monster's level, even when their
+    // GrantedEffects only has one level. Sky Fall converts part of that physical damage to cold.
+    internal static MonsterAttack MemorySpell(Player player, SpawnedMonster boss, int effect)
+    {
+        var stats = GolemData.Skill(Game.SkillsFor(player), effect, boss.Level).Stats;
+        int Get(uint stat) => stats.GetValueOrDefault(stat);
+        var damage = effect switch
+        {
+            NeglectSkyFallHitEffect or NeglectSkyFallUberHitEffect =>
+                DamagePacket.Of(DamageType.Physical, Get(Stat.SpellMinimumBasePhysicalDamage), Get(Stat.SpellMaximumBasePhysicalDamage))
+                    .Convert(new DamageConversion().AddSkill(DamageType.Physical, DamageType.Cold, Get(Stat.BasePhysicalDamagePctToConvertToCold))),
+            DreadCentipedeTendrilEffect =>
+                DamagePacket.Of(DamageType.Lightning, Get(Stat.SpellMinimumBaseLightningDamage), Get(Stat.SpellMaximumBaseLightningDamage)),
+            FearBeamBarrageEffect or FearOrbShatterEffect =>
+                DamagePacket.Of(DamageType.Fire, Get(Stat.SpellMinimumBaseFireDamage), Get(Stat.SpellMaximumBaseFireDamage)),
+            _ => throw new ArgumentOutOfRangeException(nameof(effect)),
+        };
+        return Attack(player, boss.Variety!, boss.Level, effect) with
+        {
+            Effect = effect, Spell = true, Damage = damage, Ailments = IncomingAilmentSettings(Get),
+        };
     }
 
     internal static MonsterAttack Attack(Player player, MonsterCatalog.Variety variety, int level, int effect,
